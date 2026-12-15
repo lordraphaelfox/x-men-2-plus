@@ -1,0 +1,29 @@
+# ROMs e saves: nunca versionar
+roms/*
+!roms/LEIA-ME.md
+*.bin
+*.gen
+*.smd
+*.md.zip
+*.32x
+*.sms
+*.zip
+*.7z
+*.srm
+*.state
+*.gs[0-9]
+# saída e ferramentas baixadas
+projetos/*/build/
+projetos/*/testes/saida/
+projetos/*/ghidra/
+ferramentas/bin/
+__pycache__/
+*.pyc
+.playwright-mcp/
+# gerados da ROM original pelos geradores de patch/ (contêm dados do jogo)
+projetos/x-men-2/patch/raio_cyclops.inc
+projetos/x-men-2/patch/rostos.inc
+projetos/x-men-2/patch/titulo_plus.inc
+projetos/x-men-2/patch/bolsoes.inc
+# disassembly do crabsmack, se clonada (ver README)
+projetos/*/ref/
