@@ -245,7 +245,8 @@ def falha(md, cena, dois=False):
         md.write(e + 4, (0xFFFF0000).to_bytes(4, "big"))
     q = md.r16(xm2.QUADRO_FASE)
     for i in range(1500):
-        md.run(1, *(("B",) if i % 40 < 3 else ()))
+        # B só depois de a derrota começar: o golpe do Gambit acerta o botão do elevador ($10B6BE) e ele sobe
+        md.run(1, *(("B",) if i > 60 and i % 40 < 3 else ()))
         if md.r16(xm2.CENA) != cena or md.r16(xm2.QUADRO_FASE) < q:
             break
         q = md.r16(xm2.QUADRO_FASE)

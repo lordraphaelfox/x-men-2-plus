@@ -8,7 +8,7 @@ Medidas (endereços no NOTAS.md, "Poderes do passo 3"):
   para cima através do bloco do teto ali mesmo, para baixo através do piso de SentinelsB1 (bloco 45,6);
   para cima no começo de SentinelsD1 (para dentro do bloco do teto: tem de voltar ao chão) e para a
   esquerda no começo (sai do mapa: tem de voltar). Vida e vidas não mudam.
-- Magneto: deslocamento em 30 quadros segurando A no ar com cada direção; queda ao soltar; tiro no
+- Magneto: deslocamento em 30 quadros segurando o C do segundo aperto no ar com cada direção; queda ao soltar; tiro no
   ar (B) passa pelos estados de tiro do original, com animação e o globo, e volta a voar.
 - Cyclops: até onde o raio vai (corte da sonda, em px de tela) reto, para cima e na diagonal; e se o
   raio sai reto: em cada quadro, na tabela de sprites da RAM, as peças repetidas (mesmo tile, tamanho e
@@ -69,27 +69,28 @@ def nc_teleporte(md, cena, bloco, dirs, carga):
             "no_chao": not (md.r16(P + 4) & 0x1000)}
 
 
-def magneto(md):
+def magneto(md, voo="C"):
+    """voo: o botão que voa (C no mod desde a v0.15, apertado de novo no ar; A no original)."""
     xm2.com_xmen(md, xm2.MAGNETO, 25)       # SavageC1, céu aberto
     md.run(60)
     md.run(6, "C")
     md.run(4)
-    md.run(1, "A")
-    md.run(10, "A")
+    md.run(1, voo)
+    md.run(10, voo)
     r = {}
     for nome, b in (("cima", ["UP"]), ("direita", ["RIGHT"]), ("baixo", ["DOWN"]),
                     ("esquerda", ["LEFT"]), ("diagonal", ["UP", "RIGHT"])):
-        md.run(20, "A")                     # parado no ar: freia
+        md.run(20, voo)                     # parado no ar: freia
         x0, y0 = xm2.pos(md)
-        md.run(30, "A", *b)
+        md.run(30, voo, *b)
         x1, y1 = xm2.pos(md)
         r[nome] = [x1 - x0, y1 - y0]
-    md.run(10, "A")
+    md.run(10, voo)
     # tiro no ar segurando A
     estados, anims, globo = set(), set(), 0
-    md.run(3, "A", "B")
+    md.run(3, voo, "B")
     for _ in range(40):
-        md.run(1, "A")
+        md.run(1, voo)
         estados.add(estado(md))
         if estado(md) in TIRO_AR:
             anims.add(md.r32(P + 0x44))
@@ -98,7 +99,7 @@ def magneto(md):
     r["tiro_anim_ok"] = 0 not in anims and bool(anims)
     r["globo"] = globo
     x0, y0 = xm2.pos(md)
-    md.run(30, "A", "RIGHT")
+    md.run(30, voo, "RIGHT")
     r["depois_do_tiro"] = xm2.pos(md)[0] - x0
     # soltou A: cai
     x0, y0 = xm2.pos(md)
@@ -250,7 +251,7 @@ def medir(rom):
         "nc_piso": nc_teleporte(md, 4, (45, 6), ["DOWN"], 9),
         "nc_preso": nc_teleporte(md, 2, None, ["UP"], 30),
         "nc_fora": nc_teleporte(md, 2, None, ["LEFT"], 30),
-        "magneto": magneto(md),
+        "magneto": magneto(md, "A" if Path(rom) == xm2.ROM_ORIGINAL else "C"),
         "raio": raio(md),
         "raio_reto": raio_reto(md, rom),
         "cartas": cartas(md),
@@ -316,7 +317,7 @@ def main():
     conf(set(m["tiro_estados"]) == set(TIRO_AR) and m["tiro_anim_ok"] and m["globo"] and m["depois_do_tiro"] > 30,
          f"Magneto: tiro no ar com os estados e animação do original e volta a voar: {m['tiro_estados']} "
          f"anim {m['tiro_anim_ok']} globo {m['globo']} depois {m['depois_do_tiro']} (original {o['tiro_estados']})")
-    conf(m["queda"] > 40 and m["anim_solto"] == 0, f"Magneto cai ao soltar A: {m['queda']} px em 40 quadros")
+    conf(m["queda"] > 40 and m["anim_solto"] == 0, f"Magneto cai ao soltar C: {m['queda']} px em 40 quadros")
 
     # Cyclops
     o, m = orig["raio"], mod["raio"]

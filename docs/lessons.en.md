@@ -484,3 +484,22 @@ dead as "already passed". With a mod that revives in place, look for whoever rea
 each level and in each arena, not just one. A random test (random buttons, forced deaths, and an alarm for a stopped
 camera, player out of view and frozen loop) found what reading the code had not shown.
 The suspicion of whoever played describes what he did, not the cause: reproduce with and without the action before fixing.
+
+## A busy VBlank wait is expensive on an emulator; STOP fixes it, with care (X-Men 2, 2026-12-15)
+
+With overclock, the emulator interprets every turn of the loop that waits for VBlank. Replacing the wait with `STOP` cut 29-44% of the
+emulation time at 500%, with an identical game. Take care:
+- Genesis Plus GX with overclock runs a few instructions after `STOP`. If one of them masks the V-int, the game sleeps forever.
+  The first instruction after `STOP` must open the mask.
+- Test the condition with the mask at 7 and let `STOP` release it, otherwise the V-int can slip in between the test and the sleep.
+- Only sleep with the V-int on in the VDP and the right hook, and fall back to the old wait otherwise.
+- Compare with the same source built without the change and with the same addresses (`-D`), leaving out the stack.
+- Check the test with a ROM that hangs on purpose. A failure that also shows up in the old ROM can be the test's or an old
+  defect: measure the original game before writing "the original does it too".
+
+## A shortcut that writes a game variable must respect the limits the game assumes (X-Men 2, 2026-12-15)
+
+The mod moved the starting point of the map drawing close to the scroll. The original opened one scene with garbage in the scroll, with
+no effect, because the routine limited the drawing to the map. With the starting point already outside the map, that limit went
+negative, the `dbra` wrapped and the screen froze for almost a minute. Before writing to the game's state, find out what range the next
+routine assumes and clamp the value to it. And measure the original before deciding that the odd value comes from the mod: here the garbage was in both.

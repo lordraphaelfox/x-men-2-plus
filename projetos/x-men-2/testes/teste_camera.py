@@ -491,11 +491,12 @@ def queda_roteiro(md):
             longa += md.r16(0xFFFF3C) != 0
         conf(lenta > 60 and not longa, f"{xm2.FASES[cena]}: {lenta} quadros de queda lenta, {longa} com a vista da queda longa")
     no_alto(md, 6, 29, 176, 40)
-    md.run(10, "A")
+    md.run(2)
+    md.run(10, "C")
     longa = voo = 0
     for _ in range(200):
         vida(md)
-        md.run(1, "A", "DOWN")
+        md.run(1, "C", "DOWN")
         voo += bool(md.r16(P1 + 4) & 0x1000) and s16(md.r16(P1 + 0x18)) == 0x280
         longa += md.r16(0xFFFF3C) != 0
     conf(voo > 60 and not longa, f"Magneto descendo em voo ({voo} quadros): {longa} com a vista da queda longa")

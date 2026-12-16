@@ -369,7 +369,17 @@ MvQuadro:
         clr.b   (MV_BUF,a3)
 .bufdj: move.w  d2,d1
         andi.w  #B_C,d1
+        bne.s   .bufarma
+        tst.b   (MV_BUF,a3)             ; Magneto: o toque perto do chão virou voo por um instante e freou a queda:
+        beq.s   .buffim                 ; ao soltar, o buffer recomeça (senão vencia antes do pouso)
+        cmpi.l  #CLASSE_MAGNETO,(a4)
+        bne.s   .buffim
+        move.l  (MAG_HOVER).l,d1
+        cmp.l   ($44,a4),d1
+        bne.s   .buffim
+        btst    #5,d3                   ; C solto agora
         beq.s   .buffim
+.bufarma:
         move.b  #MOV_BUFFER,(MV_BUF,a3)
         move.b  d0,(MV_BUFDJ,a3)
         bra.s   .buffim
@@ -411,11 +421,11 @@ MvQuadro:
         tst.b   (MV_ATQ,a3)
         beq.s   .cortefim
 .cortepode:
-        cmpi.l  #CLASSE_MAGNETO,(a4)    ; Magneto voando (A seguro, passo 3): não mexe
+        cmpi.l  #CLASSE_MAGNETO,(a4)    ; Magneto voando para cima: soltar o C não é pulo curto
         bne.s   .corta
-        move.w  d1,d0
-        andi.w  #B_A,d0
-        bne.s   .cortefim
+        move.l  (MAG_HOVER).l,d0
+        cmp.l   ($44,a4),d0
+        beq.s   .cortefim
 .corta: movea.l ($8C,a4),a0             ; quadros de subida = (vy - vy do pulo) / gravidade (registro)
         move.w  ($18,a4),d0
         sub.w   ($10,a0),d0

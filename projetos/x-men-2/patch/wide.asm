@@ -117,8 +117,8 @@ DetectaWide:
 .normal:
         move.b  d0,(WS_WIDE).w
         move.w  #$8134,(a0)             ; tela desligada de novo
-        move.l  #$70000003,(a0)         ; apaga os dois sprites e o tile
-        moveq   #3,d1
+        move.l  #$70000003,(a0)         ; apaga os 32 sprites e o tile
+        moveq   #63,d1
 .z1:    clr.l   (a1)
         dbra    d1,.z1
         move.l  #$40200000,(a0)
@@ -133,7 +133,10 @@ DetectaWide:
 .regs:  dc.w    $8004,$8174,$8230,$8338,$8407,$8578,$8700,$8A00,$8B00,$8C81,$8D3D,$8F02,$9001,$9100,$9200
 .regsfim:
 
-; Dois sprites 8x8 sobrepostos em (d0, 178), 3 quadros; d2 = status da VDP acumulado (bit 5 colisão)
+; Dois sprites 8x8 sobrepostos em (d0, linha 50) e 30 lado a lado na linha 80; d2 = status da VDP acumulado em pelo
+; menos 4 quadros inteiros: bit 5 = colisão, bit 6 = excesso de sprites na linha 80, que liga nos dois núcleos se o quadro
+; foi desenhado. O Frameskip do RetroArch pula quadros no boot e quadro pulado não liga nada: espera o bit 6 (até 180).
+; Começar no VBlank tira a colisão dos sprites do jogo que ainda estavam na tela num reset.
 WsSonda:
         move.l  #$70000003,(a0)         ; VRAM $F000
         move.w  #128+50,(a1)
@@ -141,12 +144,34 @@ WsSonda:
         move.w  #$0001,(a1)
         move.w  d0,(a1)
         move.w  #128+50,(a1)
-        move.w  #$0000,(a1)
+        move.w  #$0002,(a1)
         move.w  #$0001,(a1)
         move.w  d0,(a1)
-        tst.w   (a0)                    ; zera a flag de colisão
+        moveq   #2,d1                   ; 30 sprites lado a lado na linha 80: excesso (bit 6) = quadro desenhado
+.enche: move.w  #128+80,(a1)
+        move.w  d1,d2
+        addq.w  #1,d2
+        cmpi.w  #32,d2
+        bne.s   .liga
         moveq   #0,d2
-        moveq   #3,d1
+.liga:  move.w  d2,(a1)
+        move.w  #$0001,(a1)
+        move.w  d1,d2
+        lsl.w   #3,d2
+        addi.w  #128+16,d2
+        move.w  d2,(a1)
+        addq.w  #1,d1
+        cmpi.w  #32,d1
+        bne.s   .enche
+.v1:    move.w  (a0),d2                 ; conta só quadros inteiros: espera o próximo VBlank começar
+        btst    #3,d2
+        bne.s   .v1
+.v2:    move.w  (a0),d2
+        btst    #3,d2
+        beq.s   .v2
+        tst.w   (a0)                    ; zera as flags
+        moveq   #0,d2
+        moveq   #0,d1
 .q:     move.w  (a0),d0
         or.w    d0,d2
         btst    #3,d0
@@ -155,8 +180,14 @@ WsSonda:
         or.w    d0,d2
         btst    #3,d0
         beq.s   .q2                     ; e entrar no próximo
-        dbra    d1,.q
-        rts
+        addq.w  #1,d1
+        cmpi.w  #4,d1
+        blo.s   .q
+        btst    #6,d2                   ; nenhum quadro desenhado ainda (frameskip)?
+        bne.s   .fim
+        cmpi.w  #180,d1                 ; desiste em 3 s
+        blo.s   .q
+.fim:   rts
 
 ; Preenche as variáveis de largura (WsTabela: base + mult * M)
 WsPreenche:
@@ -1247,23 +1278,36 @@ CamOlharY:
 ; está no plano e a rolagem, com as interrupções desligadas. Num salto grande (teleporte, volta, câmera que
 ; sai de um roteiro) são centenas, e o plano só guarda 64 x 32: aqui o ponto de partida vem para perto da
 ; rolagem e só o que cabe no plano é desenhado.
+; A rolagem é presa ao mapa antes da conta: a arena do chefe da CloneA5 abre em 2P com lixo na câmera (o jogo
+; original também: g_SceneVar3B22 ainda sem valor, y = 27284) e o ponto de partida caía fora do mapa. Ali o limite
+; do Map_StreamRows (g_FgMapExtraH - y) é negativo, o dbra dá a volta e ele desenha 62 mil linhas (até 64 s).
 SM_LONGEX       equ     704             ; px: 64 colunas + a folga da vista larga, com sobra
 SM_LONGEY       equ     384             ; px: 32 linhas + folga (g_ScrollResync soma $100 de propósito: não chega)
         hook    $15F1FC, SaltoStream, 8 ; movea.l g_FgBlockMap,a4 / movea.l g_FgBlockDefs,a2
         novo
 SaltoStream:
         lea     ($FFC736).w,a4          ; g_FgStreamX
+        move.w  (-$3A5E,a5),d2          ; g_FgMapExtraW = mapa - 512
+        addi.w  #512-320,d2             ; maior rolagem que o mapa tem
         move.w  ($FFC73E).w,d0          ; g_FgScrollX
         move.w  #SM_LONGEX,d1
         bsr.s   .perto
         lea     ($FFC734).w,a4          ; g_FgStreamY
+        move.w  (-$3A60,a5),d2          ; g_FgMapExtraH = mapa - 256
+        addi.w  #256-224,d2
         move.w  ($FFC73C).w,d0          ; g_FgScrollY
         move.w  #SM_LONGEY,d1
         bsr.s   .perto
         movea.l (-$3A84,a5),a4
         movea.l (-$3AA6,a5),a2
         rts
-.perto: move.w  (a4),d2
+.perto: cmp.w   d2,d0                   ; d0 = rolagem, presa a 0..d2
+        ble.s   .dentro
+        move.w  d2,d0
+.dentro: tst.w  d0
+        bpl.s   .conta
+        moveq   #0,d0
+.conta: move.w  (a4),d2
         sub.w   d0,d2                   ; d2 = desenhado - rolagem
         bmi.s   .atras
         cmp.w   d1,d2

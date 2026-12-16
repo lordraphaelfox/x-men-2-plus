@@ -2,16 +2,17 @@
 
 **English** | [Português](README.pt-BR.md)
 
-A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.14 beta.
+A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.16 beta.
 
 ![Cyclops' beam crossing the 400-pixel picture](imagens/tela-larga.png)
 
 **[Download the mod (x-men-2-plus.bps)](../../raw/main/patches/x-men-2-plus.bps)**
 
-The file is 18 KB and holds only the changes. To play, you need your own X-Men 2: Clone Wars ROM.
+The file is 19 KB and holds only the changes. To play, you need your own X-Men 2: Clone Wars ROM.
 
 This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) and [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
+- [What's new in 0.16](#whats-new-in-016)
 - [What the mod changes](#what-the-mod-changes)
 - [How to apply the mod](#how-to-apply-the-mod)
 - [How to play](#how-to-play)
@@ -20,6 +21,18 @@ This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelf
 - [The tools](#the-tools)
 - [Building the mod from source](#building-the-mod-from-source)
 - [Credits and license](#credits-and-license)
+
+## What's new in 0.16
+
+If you have version 0.14, this is what changed since then.
+
+- **The last stage no longer freezes with two players.** In 0.14 the picture could stop for 8 seconds to a minute when you got there, depending on the CPU speed. It was the mod's fault.
+- **Magneto flies with C.** Jump, then press C again in the air and hold it.
+- **Magneto's energy ball crosses the screen.** It goes on while you hold A and blows up when you let go, or at the edge of the picture. He can throw it in the air too.
+- **Widescreen turns on every time.** With the core's Frameskip on auto, the game could start in 4:3 with garbage on the sides.
+- **Lighter on the emulator.** At 500% CPU speed, each frame takes 29 to 44% less time to emulate. I measured that on my PC.
+
+To update, apply the new `.bps` to the original ROM, not to the 0.14 one.
 
 ## What the mod changes
 
@@ -57,7 +70,7 @@ This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelf
 | Nightcrawler | teleports through walls and floors, and goes back to safe ground if he gets stuck |
 | Psylocke | jumps 25% higher, and the sword does 3 damage, up from 2 |
 | Wolverine | heals 4 times faster, up to the same 3 bars |
-| Magneto | jumps 25% higher and flies in 8 directions while you hold A in the air |
+| Magneto | jumps 25% higher, flies in 8 directions while you hold a second C in the air, and his energy ball goes as far as the edge of the screen |
 
 The large DNA gives 4 bars, up from 3. Tusk has half the health. The electric doors in the first Sentinel stage stay open longer. To reach the secret Magneto clone in the last stage, you just walk through the wall.
 
@@ -77,7 +90,7 @@ You'll combine two files: your ROM and the `.bps` from this repository. The ROM 
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-The result has 2,162,688 bytes, CRC32 `2F7AEF3C` and MD5 `2c706f4370babbce8a1a9037a4aefeae`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
+The result has 2,162,688 bytes, CRC32 `3E6F3417` and MD5 `8079dc485a17254cf838c4a924bef5bd`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
 
 ### In your browser
 
@@ -112,7 +125,8 @@ At 100% the game runs, but it can slow down in the heavier stages. The original 
 | Tap START | pause |
 | Y (6 buttons) | dodge backwards |
 | Same direction twice (3 buttons) | dash forward |
-| A in the air, held, with Magneto | fly |
+| C again in the air, held, with Magneto | fly |
+| Hold A with Magneto | energy ball. Letting go blows it up |
 | START on controller 2 | player 2 joins |
 
 The switch only opens when you've been on the ground for half a second without walking, attacking or charging, and not while you're blinking from a hit. If you press too early, nothing happens. Right after a switch you can switch again, as long as you haven't done anything.
@@ -123,7 +137,7 @@ With two players, player 2's faces open at the bottom of the screen. Each X-Man 
 
 ## What's missing and what can go wrong
 
-- I played up to version 0.13, in single player. Version 0.14 changed the rules for switching, and so far only the automated tests have been through it. Two-player games need people playing them most of all.
+- I played up to version 0.14. What came after has only been through the automated tests so far. Two-player games need people playing them most of all.
 - In the escape from the Sentinel complex, if Nightcrawler teleports back past a barrier that has already closed, the other X-Men can't get through. The countdown runs out and the stage starts over.
 - In crowded scenes the wide picture shows more sprites, so some of them flicker.
 - The random pick in Siberia depends on the save. If your emulator doesn't keep the save file, you'll get the same X-Man every time you turn the game on.
@@ -141,10 +155,10 @@ Claude wrote the code, through Claude Code. I decided what the game should be, p
 
 | | |
 |---|---|
-| Time | 2 days, December 14 and 15, 2026 |
-| Conversations with Claude | 12, counting the one that published it |
-| Mod code | 5,212 lines of assembly, plus what the scripts generate |
-| Automated tests | 18 |
+| Time up to version 0.14 | 2 days, December 14 and 15, 2026 |
+| Conversations with Claude up to 0.14 | 12, counting the one that published it |
+| Mod code | 5,630 lines of assembly, plus what the scripts generate |
+| Automated tests | 23 |
 
 ### 1. Someone had already mapped the game
 

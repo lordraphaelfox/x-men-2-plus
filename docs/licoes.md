@@ -529,3 +529,22 @@ morto como "já passou". Com um mod que revive no lugar, procure quem lê "não 
 cada fase e em cada arena, não só numa. Teste ao acaso (botões sorteados, mortes forçadas, e alarme para câmera
 parada, jogador fora da vista e laço congelado) achou o que a leitura do código não tinha mostrado.
 A suspeita de quem jogou descreve o que ele fez, não a causa: reproduza com e sem a ação antes de corrigir.
+
+## Espera do VBlank em laço custa caro no emulador; STOP resolve, com cuidado (X-Men 2, 15/12/2026)
+
+Com overclock, o emulador interpreta cada volta do laço que espera o VBlank. Trocar a espera por `STOP` cortou 29-44% do
+tempo de emulação a 500%, com jogo idêntico. Cuidados:
+- O Genesis Plus GX com overclock executa algumas instruções depois do `STOP`. Se uma delas mascarar a V-int, o jogo
+  dorme para sempre. A primeira instrução depois do `STOP` deve abrir a máscara.
+- Testar a condição com a máscara em 7 e deixar o `STOP` soltá-la: senão a V-int pode passar entre o teste e o sono.
+- Só dormir com a V-int ligada na VDP e o gancho certo, e cair na espera antiga no resto.
+- Comparar com a mesma fonte montada sem a mudança e com os mesmos endereços (`-D`), fora a pilha.
+- Conferir o teste com uma ROM que trava de propósito. Falha que aparece também na ROM antiga pode ser do teste ou defeito
+  antigo: medir no jogo original antes de escrever "é assim no original".
+
+## Atalho que escreve numa variável do jogo tem de respeitar os limites que o jogo supõe (X-Men 2, 15/12/2026)
+
+O mod adiantava o ponto de partida do desenho do mapa para perto da rolagem. O jogo original abria uma cena com lixo na
+rolagem, sem efeito, porque a rotina limitava o desenho ao mapa. Com o ponto de partida já fora do mapa, esse limite ficou
+negativo, o `dbra` deu a volta e a tela parou quase um minuto. Antes de gravar num estado do jogo, veja que faixa a rotina
+seguinte supõe e prenda o valor a ela. E meça o original antes de concluir que o valor estranho é do mod: aqui o lixo era dos dois.

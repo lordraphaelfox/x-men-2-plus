@@ -170,7 +170,7 @@ Nomes da xmen2disasm; "conferido" = lido no `mdtest` (14/12/2026) com o comporta
 | $1F3C7C | `XPlayer_StateHurt` | estado de dor |
 | $197A3C | `Wolverine_Update` | **regeneração**: `$197A64 move.w #$384,$C4(a4)` (900 quadros entre ganhos), `$197A6A cmpi.w #$300,$68(a4)` (só abaixo de 3 barras) |
 | $1A757E.. | `Nightcrawler_StartTeleport` e estados ($1A775E `StateTeleport`) | teletransporte: para ao tocar segmento |
-| $1CDB32 | `Magneto_AirSteer` | A no ar liga/desliga o flutuar |
+| $1CDB32 | `Magneto_AirSteer` | original: A no ar liga/desliga o flutuar; mod v0.15: C apertado no ar e seguro voa |
 | $1F8B42 | `Obj_CollideSegs` | colisão com o chão/paredes (gancho do Wall Warp em $1F8BAC) |
 | $113D20 | `XNpc_TakeDamage` | dano em inimigo |
 | $1177AA.. | `*PowerUp_Collect` | DNA: Segment +1, XPowerPlus +3 (`$1179AD` = 3), MondoPlus = cheia ($117AD6 `move.w #$900,$68(a4)`) |
@@ -324,7 +324,7 @@ Constantes no topo do `main.asm`; teste `testes/teste_poderes.py` (mede mod e or
   baixo com carga 9, pousa em y 448; começo de SentinelsD1 para cima (para no bloco do teto) e para a esquerda
   (x negativo, fora do mapa): volta a (80, 1056) em 8 quadros, mesma vida e vidas.
 
-**Magneto** (voa com A seguro no ar): `Magneto_AirSteer` $1CDB32 (slot +$8A). No original A no ar liga/desliga o
+**Magneto** (até a v0.14, voa com A seguro no ar; **na v0.15 é o segundo C**, ver "Magneto da v0.15"): `Magneto_AirSteer` $1CDB32 (slot +$8A). No original A no ar liga/desliga o
 flutuar (animação `Tbl_MagnetoAnim`; `Magneto_HoverDamp` freia -v/8 e balança). Gancho `MagnetoAr` em $1CDB3E:
 A apertado agora começa (como o original); flutuando, A seguro mantém e o direcional dá aceleração em +$1E/+$20
 até `VOO_VEL` ($280 = 2,5 px/quadro; diagonal $1C4) com no máximo `VOO_ACEL` por quadro; sem direção, o
@@ -334,6 +334,29 @@ jogo (SentinelsD1: sobe até o teto em y 952 e para). O tiro no ar (B) são os e
 $1CDEB2 / `StateAirShotEnd` $1CDDA4, intocados: ele dispara, volta ao flutuar e continua voando. Medido em 30
 quadros: cima -63, baixo +61, lados ±61, diagonal (46, -46); original 0 (só balança); solto, cai 93 px em 40 q.
 Vale para o P2 (controle 2).
+
+**Magneto da v0.15** (`patch/main.asm`; teste `teste_magneto.py`). Lido na disasm (`ref/xmen2-pc/game/c/`) e medido no mdtest.
+- A classe do jogador é a tabela de métodos $11379A; só ela aponta para `Magneto_AirSteer`, e nem o chefe ($035B5C) nem
+  o EVILMAGNETO ($099EF6) a usam. Dos dois, só se compartilham rotinas não alteradas (animações e `Magneto_SpawnShot`).
+- Ele não tem pulo duplo: +$92 = `XPlayer_CanDoubleJumpNo`. O segundo C estava livre.
+- **Voo:** `MagnetoAr` começa com C no latch (aperto no ar) e segue enquanto C está seguro. Objeto +$E0.b
+  (`MAG_ARMADO`) = o C seguro foi apertado no ar; assim o voo volta depois de esquiva, golpe ou tiro sem novo aperto.
+  Zera ao soltar e ao sair do chão (`MagSaiuDoChao`, slot +$8E, depois `XPlayer_LeaveGround`). O corte do pulo
+  (movimento.asm) não vale voando. O toque de C perto do chão freia a queda; ao soltar, o buffer de pulo recomeça.
+- **Bola = bomba de fluxo** $FFE7AC, classe $159AB4, $102 bytes: +$8/+$C posição, +$8C velocidade, +$8E aceleração,
+  +$92 ângulo em graus << 8 (long), +$68 vida, +$FE segura, +$FF forte (vida > $700: raio 160 px e dano 4, senão 65 e 2),
+  +$100 fase (0 voa, 1 implode, 2 pronta, 3 explode, 4 fim). Reta, não guiada, atravessa parede e inimigo; só a explosão
+  machuca. Do soltar ao estouro são ~82 quadros (32 + 49), com ela parada. Magneto +$BE = a bola dele, +$BC mira (0-9).
+- **O que limitava:** +$6E = 45 quadros a 2 px = 90 px (`FluxBomb_StartHeld` $158FE4, `StateHeld` $159030). Agora
+  `BolaSegura` ($15903A, 12 bytes): continua se o dono (P1 ou P2 com a classe e +$BE = ela) segura o A e ela está a mais
+  de `BOLA_BORDA` 8 px da borda da vista (`WS_NEGM`/`WSV_DIR`), só no eixo em que anda: em 2P ele voa no alto da tela
+  com a mão fora da vista, e conferir y na bola horizontal a estourava na hora. Golpe no Magneto solta a bola
+  (`Magneto_TakeDamage` $1CEBCC, do original).
+- **No ar:** slots +$C6/+$CA/+$CE ($113860-$11386B) -> `MagBolaAr`; estados `EstBolaLanca` (4 quadros) e `EstBolaFim` (10), com as
+  animações do tiro no ar e o voo rodando (`MagVoo`, sem virar). Depois ele fica livre com a bola fora. Para baixo
+  (miras 0 e 9) não existe no `Magneto_BombOrigin`: `BolaCria` usa a mão do tiro (±20, -18) e 270 graus.
+- **Blocos quebráveis no Wide:** `FluxBomb_HitTilesInArea` só via 12 colunas a partir da câmera; `BolaColunas` ($158658) inclui
+  as margens. Teste: BaniMazaB2, bloco (40, 21), $1208 -> $1209, em x -28 da tela (na v0.14 não quebrava).
 
 **Cyclops** (raio cruza a vista): o raio são peças de sprite de um registro por direção e nível de força
 (`Cyclops_StartBeam` $1E2CFC). Registros (ponteiros na tabela de saltos, `$200 + jt + 2`): jt $4A4A/$4A82
@@ -505,6 +528,28 @@ desenho do original. Nada do mod roda a mais no título: trace de 60 quadros no 
 esperando (22.773 instruções no mod, 23.073 no original). Custo no PC por quadro: título 0,85 ms (mod) x 0,98 ms
 (original) a 500%, menor que o da Sibéria. O aparelho de teste roda o núcleo Wide com **overclock 500%** e 10 colunas extras
 (400 px, padrão): `RetroArch/config/Genesis Plus GX Wide/Genesis Plus GX Wide.opt`.
+
+## Vista larga não ligou no aparelho de teste (bug da v0.14, corrigido em 15/12/2026; sai na v0.15)
+
+Em 2 savestates de teste (cenas 21 e 0) `WS_WIDE` = 0 e
+`WS_M` = 0: o mod rodava como 4:3 dentro dos 400 px (Sibéria com lixo nas laterais, HUD 40 px para dentro). Dois defeitos na sonda do `DetectaWide` (`WS_ST` $FFFF06 guarda o status das duas sondas, X 40 e X 460):
+- **$8C8C, Frameskip:** quadro pulado pelo núcleo não é desenhado e não liga a colisão. O `.opt` do aparelho de teste tinha
+  `frameskip = "auto"` (pula com o áudio perto de faltar); pulados os 4 quadros da sonda em X 460, M fica 0 até reiniciar.
+  Que foi isso no aparelho é dedução (configuração + mesma assinatura no `mdtest`), não medição lá.
+- **$AC00, reset no meio da fase** (achado pela seção do Magneto): a sonda de controle (X 40) via colisão e achava que era o
+  MAME. A sonda começava no meio de um quadro. Causa provável: sobra dos sprites do jogo naquele quadro; não isolei, mas
+  começar no VBlank zerou as falhas.
+- **Correção (`WsSonda`):** espera o VBlank, limpa o status e põe 30 sprites na linha 80, abaixo da sonda. O bit 6 (excesso de
+  sprites, liga nos dois núcleos) prova que o quadro foi desenhado; cada sonda só decide com ele, depois de no mínimo 4
+  quadros e no máximo 180 (3 s). Boot normal: 2 quadros a mais. Com o áudio faltando o tempo todo: 122 quadros.
+- **Teste `teste_sonda.py`:** simula o Frameskip pelo callback de áudio do libretro (env 62). Wide, 100% / 500%, certos na
+  v0.14: ligar com Frameskip 4/20 e 4/20; resetar 106/120 e 105/120; resetar com Frameskip 20/120 e 25/120.
+  Com a correção, a 100, 400 e 500%, em cada núcleo: ligar 1/1, ligar com Frameskip 60/60, resetar 300/300, resetar com
+  Frameskip 300/300; o normal nunca ligou a vista larga. MAME: continua M = 0.
+- Os 2 quadros a mais do boot mudam o X-Men sorteado nos testes. Com o Gambit, `falha37` do `teste_progresso` falhava também
+  na v0.14: o B do teste fazia o golpe dele acertar o botão do elevador (`$10B6BE`, inverte o sentido). Era o teste; agora
+  ele só aperta B depois que a derrota começou (7 X-Men, 2 núcleos, 100/400/500%: 42/42; a v0.9 continua falhando).
+- Savestate feito com M = 0 continua com M = 0. Contorno na v0.14: Reiniciar no RetroArch, ou Frameskip desligado.
 
 ## Troca dinâmica do passo 5 (14/12/2026)
 
@@ -965,6 +1010,77 @@ Observação: o código do Ultimate em $2092xx-$2094xx fica no espaço onde a SR
 funciona porque a SRAM só é ligada durante a gravação. No nosso mod (passo 6) o save vai em $300000 se a
 ROM passar de 2 MiB (lição do Urban Strike) ou o código novo fica abaixo de $200000.
 
+## Quedas de quadros relatadas (15/12/2026, só medição, v0.14)
+
+Pergunta: em teste apareceu queda em cena cheia, e os testes medem 60/s. **O laço do jogo não é a causa**; o resto fica entre
+o emulador e a tela, ainda sem medição no aparelho.
+
+- **Passeio pelos pontos de nascimento** (`passeio.py`: até 10 por fase + o começo, 8 s de briga em cada, ~95 mil VBlanks;
+  a 200/300% até 8 por fase, 6 s). VBlanks sem passada do laço, no Wide:
+
+  | CPU | mod 1P | mod 2P | original 1P |
+  |---|---|---|---|
+  | 100% | 10,1% (4:3: 3,8%) | 44,9% | 1,2% (4:3) |
+  | 200% | 0,08% | 0,48% | - |
+  | 300% | 0,06% | 0,38% | - |
+  | 400% | 0,05% | 0,06% | 0,07% (4:3) |
+  | 500% | 0,06% | 0,19% | 0,05% |
+
+  Original 2P = 50% sempre (30/s de projeto). Nas 4 fases abertas a 500% (PC e pilha em cada perda, `passeio_c.py`) nenhuma
+  perda é de combate: são o fade do teleporter na CloneA2 (`Pal_FadeOutWait`/`Pal_FadeInWait`) e o redesenho do mapa
+  (`Cam_SetPos` -> `Map_StreamRows`) depois do teletransporte do teste.
+- **2P cai a 30/s por 3 s** quando esse redesenho estoura duas passadas (`PassoFim`, `SEGURA_PASSO` 90), mesmo a 500%: visto em
+  2 de 202 pontos, sempre depois do teletransporte do teste. Não vi acontecer em jogo normal.
+- **Sprites**: a 400/500% quase nunca passam de 25 por linha nem enchem a tabela de 80 (0% dos quadros, arredondado).
+- **Peso do mod a 100%** (trace no MAME, CloneA1, 100 quadros): 8783 instruções por quadro contra 8166; ~820 são do mod
+  (câmera ~250). As mais caras são do jogo: `LightBeam_Draw` 732, `Level_FrameLoop` 628, `Scroll_ComputeParallax` 489.
+  AvalonA2 no Wide a 100% fica a 30/s (suspeita: `EspelhoFaixas`, não isolado).
+- **Custo para o emulador** (PC, ms por quadro em briga): 1,02 a 200%, 1,20 a 300%, 1,41 a 500%. A diferença é a espera ativa do
+  `NovoWaitVBlank`. **Protótipo com `STOP`** (`faz_stop.py`, numa cópia): 0,91 a 500% (-35%), RAM e tela iguais às da v0.14 nas
+  23 fases, 1P e 2P, a 400 e 500%; a 100% a RAM difere em 5 fases (1P) e 8 (2P), não investigado.
+  **Armadilha**: com overclock o núcleo executa algumas instruções depois do `STOP`; se uma delas mascara a interrupção, a CPU
+  dorme para sempre (travou no boot a 500%). Com 12 `nop` depois do `STOP`, não travou.
+
+## Espera do VBlank dormindo (15/12/2026, checksum `$F871`, base `$6084`)
+
+Só `NovoWaitVBlank` mudou (`main.asm`, `DORME`). Antes, a CPU lia o status da VDP em laço até o VBlank, e o emulador
+interpretava cada volta. Agora ela dorme com `STOP #$2000` até a V-int.
+
+- **Quando dorme**: gancho da V-int = `VDP_FrameUpdate`, V-int ligada no registrador 1, máscara 0 (a do jogo, medida) e
+  fora do VBlank. Nos outros casos, a espera antiga. Acordou sem o trabalho da V-int feito: confere tudo de novo.
+- **Ganho a 500%** (`teste_espera.py`, ms por quadro neste PC, contra a mesma fonte com `-D DORME=0`): núcleo normal 0,85 contra
+  1,43 (-41%); Wide 0,88 contra 1,35 (-35%). Em todas as rodadas, com o PC livre ou ocupado: 37-44% e 29-36%. O tempo absoluto no aparelho de teste não foi medido.
+- **Igualdade**: 23 fases, 1P e 2P, dois núcleos, 400 e 500%: RAM (menos a pilha), VRAM e tela idênticas, 184 de 184. Contra a
+  `$6084`, no Wide: telas e RAM $FFC900-$FFE8FF iguais, 92 de 92. A 100% a hora da V-int muda e a lógica diverge; o
+  ritmo fica igual (833 passadas em 1000 VBlanks contra 834; Wide 777 contra 775).
+- **A pilha desce até $FFAF27** no carregamento (descompactador Nemesis) e deixa restos de interrupção lá.
+- **Armadilha do Genesis Plus GX**: com overclock ele executa algumas instruções depois do `STOP`, porque a conta de ciclos do
+  opcode supõe 100%. Se uma delas mascarar a V-int, a CPU não acorda mais: foi o travamento do protótipo. Aqui a
+  seguinte abre a máscara; nem com 0 `nop` travou (300 e 500%), e os 16 são margem.
+- **Robustez** (`teste_dorme.py`, 100/200/400/500%, dois núcleos, com e sem Frameskip): boots, resets, título, demos, todas as
+  fases fora de ordem, pausa, fileira, 2P e savestate em qualquer quadro, 72 processos por CPU Speed sem dormir
+  para sempre. Uma ROM com o defeito de propósito falha nos 12 de 12. `teste_sonda.py` com 40 boots: tudo certo.
+  MAME: 9000 quadros sem controle e 4000 com troca de fase, sem travar.
+- **2P, 3 s de passo duplo depois de um engasgo: ficou como estava.** Em 10 fases, 1 min de 2P em cada a 500%, nunca entrou. A
+  correção testada (0,5 s na primeira vez, 3 s na reincidência) piorava um pouco o ritmo a 100% no núcleo normal: média 59,53
+  contra 59,61, mínimo 58,63 contra 59,07.
+
+### CloneA5 em 2P: tela parada ao entrar (corrigido em 15/12/2026, build $70AB; era da v0.14 e da v0.15)
+Entrar na cena 43 com dois jogadores parava o jogo ~2600-3830 quadros (43-64 s) a 100% e ~500-730 (8-12 s) a 500%.
+- **O lixo é do jogo original:** em 2P `CloneA5_InitCamera` chama `CloneA5_CamApply` antes de o `BroodBoss_Init` ($0866CE) dar
+  valor a `g_SceneVar3B24`/`3B22` ($FFC6DC/$FFC6DE, x/y da arena). Ali sobra o que a cena anterior deixou: ponteiro do
+  cursor da seleção ($FF6A94 no original -> y = 27284; $FF6B94 no mod -> 27540). No original a entrada sai rápida
+  porque o `Map_StreamRows` limita o desenho a `g_FgMapExtraH` (1536). A anotação antiga de que só o mod começava assim estava errada.
+- **O defeito era do mod:** `SaltoStream` (`wide.asm`) trazia `g_FgStreamY` para 384 px da rolagem, ou seja, 27152, fora do
+  mapa. O limite `g_FgMapExtraH - y` ficava negativo e o `dbra` dava a volta: ~62 mil linhas, com y passando 7 vezes por 65535 até parar em 1536.
+- **Correção:** `SaltoStream` prende a rolagem a 0..mapa - 320 (x) e 0..mapa - 224 (y) antes da conta. Dentro do mapa a conta é a
+  mesma: a 400/500%, RAM $FFC900-$FFE8FF e tela iguais às da $F871 nas 23 fases, 1P e 2P (Wide, 1200 quadros cada).
+- **Depois:** VBlank parado 2-4 quadros a 100% e 0 a 500% (original 16-17 e 2), nos dois núcleos, vindo da 41, pelo CONTINUE e
+  em ordens ao acaso. A câmera ainda passa alguns quadros no lixo até o chefe nascer, como no original, com a tela apagada.
+- **Outras cenas:** nas 23, em 1P e 2P, só a 43 abre com a câmera fora do mapa por lixo. A AvalonB1 (9) passa 2 quadros em
+  y = 1072, no original também, sem parar. Maior parada: 26 quadros a 100% (original: 46, na SpaceB1).
+- Teste: `teste_carga.py` (falha na $F871 em `continua`, `ordem 1` e `lixo`). `PARADO` do `teste_dorme.py` voltou a 400.
+
 ## Espaço livre na ROM
 
 - `$1FFED2-$1FFFFF` é $FF depois do driver de som (o BillyTime usa $1FFEF0-$1FFFCF). Pouco. O `mdpatch`
@@ -997,12 +1113,16 @@ coyote, buffer, corte do pulo, dash, cancelar ataque, aceleração; 6 e 3 botõe
 (23 passagens de fase: sem quadro da cena de seleção vazia, telas com texto aparecem, X-Men, pool e save
 certos, mod ligado no 1º passo do laço de cada fase; 1P e 2P nos 2 núcleos; e as 4 demos do boot sem o mod,
 inclusive pulada com START).
-`teste_progresso.py` (nada tranca o progresso: 36 casos nos 2 núcleos, 21 deles falham na v0.9 e 5 na v0.10; o robô fica em `robo.py`; ver "Portões e
+`teste_carga.py` (entrada das fases sem tela parada: em ordem, ao acaso, pelo CONTINUE e com lixo na câmera; `--medir`, `CARGA_LOTES`, `CARGA_CASOS`),
+`teste_sonda.py` (detecção do núcleo Wide: ligar e resetar, com e sem Frameskip, nos 2 núcleos; `SONDA_N`, `SONDA_LOTES` aumentam as tentativas), `teste_progresso.py` (nada tranca o progresso: 36 casos nos 2 núcleos, 21 deles falham na v0.9 e 5 na v0.10; o robô fica em `robo.py`; ver "Portões e
 trancas").
 Ferramentas: `caca_overclock.py` (estado a 100% + entrada pela passada, compara RAM/tela/VRAM/CRAM entre CPU
 Speeds; `tudo` varre as 23 fases), `cenas_overclock.py` (duração das cenas fora da fase por CPU Speed).
 
 ## Diário
+- 2026-12-16: v0.16 ($70AB): a CloneA5 em 2P não para mais a tela (seção "CloneA5 em 2P").
+- 2026-12-15: v0.15 ($F871): voo do Magneto no segundo C e bola até a borda, vista larga ligando sempre, espera do VBlank com `STOP`.
+- 2026-12-15: sonda do núcleo Wide corrigida (Frameskip e reset), `teste_sonda.py`; build $6084 (seção "Vista larga não ligou no aparelho de teste").
 - 2026-12-15: v0.14, troca com 0,5 s parado no lugar dos 3 s e fileira do 2P embaixo (seção "Quando a troca libera").
 - 2026-12-15: fim da varredura (para a v0.11): sentido fixo das barreiras da SentinelsB2, critério do `FaseFalhou`, Exodus,
   Deathbird que sumia no mergulho, X-Men que entrava fora do mapa depois de Cyclops/Gambit, SavageBio, portas da SavageA2/A3 e fim do jogo levados até a fase seguinte (`testes/robo.py`).

@@ -499,18 +499,18 @@ def regras():
         md.run(2, "B")
         conf(md.r8(XP_PARADO) == 0 and not tenta(md), f"{nome}: trocou e atacou: volta a esperar")
 
-    # Magneto voando (A no ar) não troca, por mais que fique parado
+    # Magneto voando (segundo C, seguro) não troca, por mais que fique parado
     xm2.com_xmen(md, xm2.MAGNETO, 25)
     md.run(100)
     md.run(8, "C")
     md.run(2)
-    md.run(90, "A")
+    md.run(90, "C")
     voa = ar(md)
     t = 0
     for _ in range(4):
-        md.run(1, "A", "Z")
+        md.run(1, "C", "Z")
         t += md.r8(XP_ABERTA)
-        md.run(2, "A")
+        md.run(2, "C")
     conf(voa and t == 0 and md.r8(XP_PARADO) == 0, "Magneto voando parado no ar: não abre")
 
     # trocas em sequência: nada vaza

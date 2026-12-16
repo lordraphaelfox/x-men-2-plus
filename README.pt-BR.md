@@ -2,16 +2,17 @@
 
 [English](README.md) | **Português**
 
-Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.14 beta.
+Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.16 beta.
 
 ![O raio do Cyclops atravessando a imagem de 400 pixels](imagens/tela-larga.png)
 
 **[Baixe o mod (x-men-2-plus.bps)](../../raw/main/patches/x-men-2-plus.bps)**
 
-O arquivo tem 18 KB e guarda só as mudanças. Para jogar, você precisa da sua própria ROM de X-Men 2: Clone Wars.
+O arquivo tem 19 KB e guarda só as mudanças. Para jogar, você precisa da sua própria ROM de X-Men 2: Clone Wars.
 
 Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), do [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) e do [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
+- [O que há de novo na 0.16](#o-que-há-de-novo-na-016)
 - [O que o mod muda](#o-que-o-mod-muda)
 - [Como aplicar o mod](#como-aplicar-o-mod)
 - [Como jogar](#como-jogar)
@@ -20,6 +21,18 @@ Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordr
 - [As ferramentas](#as-ferramentas)
 - [Como montar o mod a partir do código](#como-montar-o-mod-a-partir-do-código)
 - [Créditos e licença](#créditos-e-licença)
+
+## O que há de novo na 0.16
+
+Se você tem a versão 0.14, foi isto que mudou de lá para cá.
+
+- **A última fase não trava mais a tela com dois jogadores.** Na 0.14 a imagem podia parar de 8 segundos a um minuto na entrada, conforme a velocidade de CPU. A culpa era do mod.
+- **O Magneto voa com o C.** Pule, aperte C de novo no ar e segure.
+- **A bola de energia do Magneto atravessa a tela.** Ela anda enquanto você segura o A e explode quando você solta, ou na borda da imagem. Agora também sai no ar.
+- **O widescreen liga sempre.** Com o Frameskip do núcleo em auto, o jogo podia começar em 4:3 e com lixo nas laterais.
+- **Mais leve para o emulador.** Com a CPU em 500%, cada quadro leva de 29 a 44% menos tempo para emular. Medi no meu PC.
+
+Para atualizar, aplique o `.bps` novo na ROM original, e não na da 0.14.
 
 ## O que o mod muda
 
@@ -57,7 +70,7 @@ Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordr
 | Nightcrawler | se teleporta através de paredes e pisos, e volta para o chão seguro se ficar preso |
 | Psylocke | pula 25% mais alto, e a espada tira 3 de energia em vez de 2 |
 | Wolverine | se cura 4 vezes mais rápido, até as mesmas 3 barras |
-| Magneto | pula 25% mais alto e voa em 8 direções enquanto você segura A no ar |
+| Magneto | pula 25% mais alto, voa em 8 direções enquanto você segura um segundo C no ar, e a bola de energia vai até a borda da tela |
 
 O DNA grande dá 4 barras em vez de 3. O Tusk tem metade da energia. As portas elétricas da primeira fase da Sentinela ficam mais tempo abertas. Para chegar ao clone secreto do Magneto, na última fase, basta atravessar a parede.
 
@@ -77,7 +90,7 @@ Você vai juntar dois arquivos: a sua ROM e o `.bps` deste repositório. A ROM t
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-O resultado tem 2.162.688 bytes, CRC32 `2F7AEF3C` e MD5 `2c706f4370babbce8a1a9037a4aefeae`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
+O resultado tem 2.162.688 bytes, CRC32 `3E6F3417` e MD5 `8079dc485a17254cf838c4a924bef5bd`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
 
 ### No navegador
 
@@ -112,7 +125,8 @@ A 100% o jogo roda, mas pode ficar lento nas fases mais pesadas. O original tamb
 | Toque no START | pausa |
 | Y (6 botões) | esquiva para trás |
 | Dois toques na mesma direção (3 botões) | arranque para a frente |
-| A no ar, segurado, com o Magneto | voa |
+| C de novo no ar, segurado, com o Magneto | voa |
+| Segurar A com o Magneto | bola de energia. Soltar faz explodir |
 | START no controle 2 | entra o jogador 2 |
 
 A troca só abre depois de meio segundo no chão sem andar, atacar ou carregar poder, e nunca enquanto você pisca por causa de um golpe. Se apertar cedo, nada acontece. Logo depois de uma troca dá para trocar de novo, desde que você não tenha feito nada.
@@ -123,7 +137,7 @@ Com dois jogadores, os rostos do segundo abrem embaixo. Cada X-Men só pode esta
 
 ## O que ainda falta e o que pode dar errado
 
-- Eu joguei até a versão 0.13, com um jogador. A 0.14 mudou as regras da troca, e até agora só os testes automáticos passaram por ela. O que mais precisa de gente jogando é a partida de dois.
+- Eu joguei até a versão 0.14. Pelo que veio depois, até agora só passaram os testes automáticos. O que mais precisa de gente jogando é a partida de dois.
 - Na fuga do complexo das Sentinelas, se o Nightcrawler voltar por teleporte para trás de uma barreira que já fechou, os outros X-Men não passam. A contagem acaba e a fase recomeça.
 - Em cenas cheias, a imagem larga mostra mais sprites, e alguns piscam.
 - O sorteio do X-Men na Sibéria depende do save. Se o seu emulador não guardar o arquivo de save, vai sair sempre o mesmo ao ligar o jogo.
@@ -141,10 +155,10 @@ O Claude escreveu o código, pelo Claude Code. Eu decidi como o jogo devia ser, 
 
 | | |
 |---|---|
-| Tempo | 2 dias, 14 e 15 de dezembro de 2026 |
-| Conversas com o Claude | 12, contando a que publicou |
-| Código do mod | 5.212 linhas de assembly, fora o que os scripts geram |
-| Testes automáticos | 18 |
+| Tempo até a versão 0.14 | 2 dias, 14 e 15 de dezembro de 2026 |
+| Conversas com o Claude até a 0.14 | 12, contando a que publicou |
+| Código do mod | 5.630 linhas de assembly, fora o que os scripts geram |
+| Testes automáticos | 23 |
 
 ### 1. Alguém já tinha mapeado o jogo
 

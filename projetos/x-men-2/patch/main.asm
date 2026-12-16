@@ -49,6 +49,8 @@ VOO_DIAG        equ     $1C4            ; na diagonal (~0,7 da reta)
 VOO_ACEL        equ     $40             ; quanto a velocidade muda por quadro até chegar lá
 VOO_TETO        equ     64              ; px: o pé não sobe acima de g_CamMinY + isto (topo da fase)
 VOO_BORDA       equ     16              ; px: não passa das bordas laterais da fase
+BOLA_VEL        equ     $200            ; bola do Magneto (bomba de fluxo): velocidade; original $200 = 2 px/quadro
+BOLA_BORDA      equ     8               ; px: a bola estoura a esta distância da borda da vista (original: 45 quadros)
 NC_PRESO        equ     8               ; quadros com o meio do corpo dentro de bloco sólido até voltar
 NC_MEIO         equ     24              ; px acima do pé onde se testa "dentro da parede"
 NC_FORA         equ     60              ; quadros fora da vista da câmera até voltar
@@ -117,6 +119,19 @@ PassoFim:
 ; Correção: depois do bit VB subir, se o gancho da V-int é o VDP_FrameUpdate e a V-int
 ; não está mascarada, espera ela rodar (g_FrameUpdated, que esta rotina zera e o
 ; VDP_FrameUpdate liga), ou o VBlank acabar (segurança).
+;
+; Espera dormindo (15/12/2026): o laço que lê o status da VDP até o VBlank gasta no emulador tanto quanto código útil
+; (dormir corta 29-44% do tempo de emulação a 500%). Durante a tela, a CPU dorme com STOP até uma interrupção.
+; Só dorme com tudo no lugar: gancho da V-int = VDP_FrameUpdate, V-int ligada no registrador 1, máscara 0 e fora do
+; VBlank. Dorme com a máscara em 7 até o STOP, que a solta: V-int pendente acorda na hora, não se perde. Acordou sem o
+; trabalho da V-int (H-int, savestate): confere tudo de novo; no VBlank, cai na espera antiga.
+; DORME_NOPS: com overclock o Genesis Plus GX ainda executa algumas instruções depois do STOP (a conta de ciclos do
+; opcode supõe 100%). Se uma delas mascarar a V-int ("move #$2700,sr"), a CPU nunca mais acorda: foi o que travou o
+; protótipo. Aqui a que vem depois abre a máscara, então nem sem os nops trava (medido a 300 e 500%); eles são margem.
+DORME_NOPS      equ     16
+        ifndef DORME
+DORME           equ     1               ; 0 = só a espera antiga, nos mesmos endereços (teste_espera.py monta com -D DORME=0)
+        endif
 VBLANK_GANCHO_JOGO equ  $200+$511A      ; lea $511A(a5): VDP_FrameUpdate pela tabela de saltos
 
         hookjmp VDP_WaitVBlank, NovoWaitVBlank, 8
@@ -128,10 +143,37 @@ NovoWaitVBlank:
         clr.b   (-$3A0C,a5)             ; g_FrameUpdated
         moveq   #$40,d0
         and.w   (-$1D48,a5),d0          ; g_VdpReg1: tela ligada?
-        beq.s   .fim
+        beq.w   .fim
 .saiVB: move.w  ($C00004).l,d0          ; espera sair do VBlank (como o original)
         btst    #3,d0
         bne.s   .saiVB
+        btst    #5,(-$1D47,a5)          ; g_VdpReg1 (byte baixo): V-int ligada?
+        if      DORME
+        beq.s   .entraVB
+        else
+        bra.s   .entraVB
+        endif
+        move.w  sr,d0
+        andi.w  #$0700,d0
+        bne.s   .entraVB
+.dorme: cmpi.l  #VBLANK_GANCHO_JOGO,(-$3A14,a5) ; g_VBlankHook é o VDP_FrameUpdate?
+        bne.s   .entraVB
+        move.w  #$2700,sr
+        clr.b   (-$3A0C,a5)
+        move.w  ($C00004).l,d0
+        btst    #3,d0
+        bne.s   .acorda                 ; o VBlank começou: não dorme
+        stop    #$2000
+        rept    DORME_NOPS
+        nop
+        endm
+.acorda:
+        move.w  #$2000,sr
+        tst.b   (-$3A0C,a5)             ; a V-int fez o trabalho do quadro?
+        bne.s   .fim
+        move.w  ($C00004).l,d0
+        btst    #3,d0
+        beq.s   .dorme                  ; outra interrupção no meio da tela: dorme de novo
 .entraVB:
         move.w  ($C00004).l,d0          ; espera entrar no próximo
         btst    #3,d0
@@ -471,53 +513,375 @@ SondaRaio:
         fimremendo
 
 ; ---------------------------------------------------------------------------
-; Magneto voa: no ar, apertar A começa a flutuar (como o original); enquanto A está seguro ele
-; voa para onde o direcional aponta (8 direções); soltou A, cai. Sem direção, o flutuar do
-; original (Magneto_HoverDamp: freia e balança). O tiro no ar (B) é outro estado, intocado:
-; ele volta a flutuar depois se A continua seguro. Colisão com parede/teto é a do jogo (o voo só
-; muda velocidade/aceleração); limites da fase pelos limites da câmera.
+; Magneto voa num segundo pulo que se segura (v0.15, pedido em teste; até a v0.14 era A): C apertado no ar
+; começa a voar, na hora, e enquanto C está seguro ele voa para onde o direcional aponta (8 direções); soltou,
+; cai. Sem direção, o flutuar do original (Magneto_HoverDamp: freia e balança). O C do pulo, por mais que fique
+; preso, é só o pulo; sair da beirada ou descer pelo piso fino com C preso desde o chão também não voa. O tiro no ar (B) é outro estado, intocado: ele volta a flutuar depois.
+; Colisão com parede/teto é a do jogo (o voo só muda velocidade/aceleração); limites da fase pelos da câmera.
+CLASSE_MAG      equ     $11379A         ; classe (tabela de métodos) do Magneto jogador; só ele a usa
+MAG_ARMADO      equ     $E0             ; objeto do Magneto, b: 1 = o C seguro foi apertado no ar: vale como voo
+MAG_HOVER       equ     $200+$467A+2    ; long: animação de flutuar (Tbl_MagnetoAnim)
+BOMBA_SEGURA    equ     $FE             ; FluxBomb, b: held
+PAD_A           equ     $40
+PAD_B           equ     $10
+PAD_C           equ     $20
+
+; saiu do chão (slot +$8E): o C do chão ainda não vale como voo
+        remendo CLASSE_MAG+$8E, 4
+        dc.l    MagSaiuDoChao
+        fimremendo
 ; Magneto_AirSteer $1CDB3E (depois do link/movem/movea; a4 = jogador): tst.b $9D(a4) / seq d3.
         hookjmp $1CDB3E, MagnetoAr, 6
         novo
-MagnetoAr:
-        tst.b   ($9D,a4)
-        bne.s   .p2
+MagSaiuDoChao:
+        movea.l (4,sp),a0
+        clr.b   (MAG_ARMADO,a0)
+        jmp     ($1F0188).l             ; XPlayer_LeaveGround
+
+; a4 = jogador: d1 = botões seguros, a1 = endereço do latch
+MagPad:
         move.w  (-$3A36,a5),d1          ; g_Pad1Held
         lea     (-$3A2E,a5),a1          ; g_Pad1Latch
-        bra.s   .pad
-.p2:    move.w  (-$3A38,a5),d1          ; g_Pad2Held
-        lea     (-$3A30,a5),a1          ; g_Pad2Latch
-.pad:   lea     ($467A,a5),a0
-        move.l  (2,a0),d2               ; animação de flutuar (Tbl_MagnetoAnim)
-        move.w  (-$3BA8,a5),d0          ; g_PadMaskA
-        cmp.l   ($44,a4),d2
-        beq.s   .flutua
-        and.w   (a1),d0                 ; não flutua: A apertado agora começa
-        beq.s   .cai
-        not.w   d0
-        and.w   d0,(a1)                 ; consome o A
-        move.l  d1,-(sp)
-        move.l  d2,-(sp)
-        move.l  a4,-(sp)
-        jsr     ($4E42,a5)              ; Obj_SetAnim(jogador, flutuar)
-        addq.l  #8,sp
-        move.l  (sp)+,d1
-        bra.s   .voa
-.flutua:
-        and.w   d0,d1                   ; A seguro?
-        beq.s   .cai                    ; soltou: o caminho original limpa +$44 e cai
-        move.w  (-$3BA8,a5),d0
-        not.w   d0
-        and.w   d0,(a1)                 ; consome o A (no original desligaria o flutuar)
         tst.b   ($9D,a4)
-        bne.s   .h2
-        move.w  (-$3A36,a5),d1
-        bra.s   .voa
-.h2:    move.w  (-$3A38,a5),d1
-.voa:   bsr.s   Voar
+        beq.s   .fim
+        move.w  (-$3A38,a5),d1          ; g_Pad2Held
+        lea     (-$3A30,a5),a1          ; g_Pad2Latch
+.fim:   rts
+
+; a4 = jogador, d0 = animação
+MagAnim:
+        move.l  d0,-(sp)
+        move.l  a4,-(sp)
+        jsr     ($4E42,a5)              ; Obj_SetAnim
+        addq.l  #8,sp
+        rts
+
+MagnetoAr:
+        bsr.s   MagPad
+        btst    #5,d1                   ; C seguro?
+        bne.s   .seguro
+        clr.b   (MAG_ARMADO,a4)
+        bra.s   .cai                    ; o caminho original limpa +$44 e cai
+.seguro:
+        move.l  (MAG_HOVER).l,d0
+        cmp.l   ($44,a4),d0
+        beq.s   .consome                ; já voando
+        moveq   #PAD_C,d0
+        and.w   (a1),d0
+        bne.s   .comeca                 ; C apertado no ar
+        tst.b   (MAG_ARMADO,a4)         ; ainda o mesmo aperto, depois de uma esquiva ou de um golpe: volta a voar
+        beq.s   .cai
+.comeca:
+        st      (MAG_ARMADO,a4)
+        move.l  (MAG_HOVER).l,d0
+        bsr.s   MagAnim
+.consome:
+        bsr.s   MagPad
+        andi.w  #$FFFF-PAD_C,(a1)
+        bsr.w   Voar
         jmp     ($1CDCDE).l             ; epílogo do Magneto_AirSteer
 .cai:   jmp     ($1CDBC0).l
+        fimnovo
 
+; ---------------------------------------------------------------------------
+; A bola do Magneto (A, bomba de fluxo): vai reto enquanto A está seguro, até a borda da vista (o original
+; parava em 45 quadros, 90 px), e estoura ao soltar ou ao chegar lá. Agora também no ar, voando ou não: dois
+; estados novos no lugar dos três especiais no ar (+$C6/+$CA/+$CE, que no original só chamavam o AirSteer), com as
+; animações do tiro no ar; o voo continua durante o gesto. Depois do gesto ele fica solto com a bola ainda
+; segura: quem confere o A é a própria bola.
+        remendo CLASSE_MAG+$C6, 12
+        dc.l    MagBolaAr, MagBolaAr, MagBolaAr
+        fimremendo
+; FluxBomb_StateHeld $15903A (a4 = bomba): tst.b held / beq / tst.w countdown / ble. Só a do jogador; a do
+; EVILMAGNETO é o FluxBomb_StateThrown.
+        hookjmp $15903A, BolaSegura, 12
+; Magneto_SpawnFluxBomb $15990A (move.l #$200,d6): velocidade da bola do jogador
+        remendo $15990C, 4
+        dc.l    BOLA_VEL
+        fimremendo
+        novo
+BolaSegura:
+        tst.b   (BOMBA_SEGURA,a4)
+        beq.s   .estoura
+        lea     ($FFEAA8).w,a0          ; P1
+        move.w  (-$3A36,a5),d1
+        bsr.s   .dono
+        beq.s   .voa
+        lea     ($FFE9B8).w,a0          ; P2
+        move.w  (-$3A38,a5),d1
+        bsr.s   .dono
+        bne.s   .estoura                ; soltou o A (ou o dono saiu de campo)
+.voa:                                   ; dentro da vista? Só no eixo em que ela anda: voando no alto da tela
+        move.l  ($92,a4),d1             ; a mão fica fora da vista, e a bola reta tem de cruzar assim mesmo
+        lsr.l   #8,d1                   ; ângulo em graus
+        cmpi.w  #90,d1
+        beq.s   .vertical
+        cmpi.w  #270,d1
+        beq.s   .vertical
+        move.l  ($8,a4),d0
+        asr.l   #8,d0
+        sub.w   (-$348E,a5),d0          ; g_CameraX
+        move.w  (WS_NEGM).w,d1
+        addi.w  #BOLA_BORDA,d1
+        cmp.w   d1,d0
+        blt.s   .estoura
+        move.w  (WSV_DIR).w,d1
+        subi.w  #BOLA_BORDA,d1
+        cmp.w   d1,d0
+        bge.s   .estoura
+        tst.b   ($94,a4)                ; 0 e 180 graus: só o eixo x
+        beq.s   .continua
+        cmpi.b  #180,($94,a4)
+        beq.s   .continua
+.vertical:
+        move.l  ($C,a4),d0
+        asr.l   #8,d0
+        sub.w   (-$3490,a5),d0          ; g_CameraY
+        cmpi.w  #BOLA_BORDA,d0
+        blt.s   .estoura
+        cmpi.w  #VISTA_ALT-BOLA_BORDA,d0
+        bge.s   .estoura
+.continua:
+        jmp     ($159046).l
+.estoura:
+        jmp     ($15905A).l
+; Z = 1 se o jogador a0 (botões d1) é o Magneto desta bola e segura o A
+.dono:  cmpi.l  #CLASSE_MAG,(a0)
+        bne.s   .nao
+        move.w  ($C0,a0),d0             ; +$BE long: a bomba dele (parte baixa do endereço)
+        cmp.w   a4,d0
+        bne.s   .nao
+        not.w   d1
+        btst    #6,d1
+.nao:   rts
+
+; StateControl despacha para cá com A no latch, no ar. Estado: (4,sp) = jogador.
+MagBolaAr:
+        movem.l d3/a4,-(sp)
+        movea.l ($C,sp),a4
+        bsr.w   MagPad
+        andi.w  #$FFFF-PAD_A,(a1)       ; consome o A
+        moveq   #7,d3                   ; mira: como os ataques no ar (Magneto_AirAttack*): 7 reto, 6 diagonal
+        btst    #0,d1                   ; para cima, 5 cima, 8 diagonal para baixo, 9 baixo; à esquerda é 9 - d3
+        beq.s   .baixo
+        moveq   #5,d3
+        btst    #3,d1
+        bne.s   .cimadir
+        btst    #2,d1
+        beq.s   .lado
+        ori.b   #$10,($2E,a4)
+        moveq   #6,d3
+        bra.s   .lado
+.cimadir:
+        andi.b  #$EF,($2E,a4)
+        moveq   #6,d3
+        bra.s   .lado
+.baixo: btst    #1,d1
+        beq.s   .lado
+        moveq   #9,d3
+        btst    #3,d1
+        bne.s   .baixodir
+        btst    #2,d1
+        beq.s   .lado
+        ori.b   #$10,($2E,a4)
+        moveq   #8,d3
+        bra.s   .lado
+.baixodir:
+        andi.b  #$EF,($2E,a4)
+        moveq   #8,d3
+.lado:  btst    #4,($2E,a4)
+        beq.s   .mira
+        neg.w   d3
+        addi.w  #9,d3
+.mira:  move.w  d3,($BC,a4)             ; aimDir
+        clr.w   ($12,a4)                ; +$12: 1 = voando (como o tiro no ar)
+        move.l  (MAG_HOVER).l,d0
+        cmp.l   ($44,a4),d0
+        bne.s   .gesto
+        move.w  #1,($12,a4)
+.gesto: ext.l   d3
+        move.l  d3,-(sp)
+        jsr     ($3E2A,a5)              ; Magneto_AirShotAnim(mira)
+        addq.l  #4,sp
+        bsr.w   MagAnim
+        lea     EstBolaLanca(pc),a0
+        bsr.w   MagEstado
+        ifndef SEM_MOVIMENTO
+        moveq   #0,d0                   ; conta como ataque em andamento, como o B: a esquiva (Y) pode cortar o gesto
+        move.b  ($9D,a4),d0
+        lsl.w   #4,d0
+        lea     (MV_BASE).w,a0
+        adda.w  d0,a0
+        move.b  #1,(MV_ATQ,a0)
+        clr.b   (MV_ATQT,a0)
+        endif
+        bsr.w   MagVoo
+        bra.s   MagSai
+
+; gesto até a bola sair
+EstBolaLanca:
+        movem.l d3/a4,-(sp)
+        movea.l ($C,sp),a4
+        btst    #4,($4,a4)
+        bne.s   .ar
+        bsr.w   MagPad                  ; pousou antes de lançar: o A seguro vira a bola do chão
+        andi.w  #PAD_A,d1
+        or.w    d1,(a1)
+        bra.s   MagPousou
+.ar:    bsr.w   MagVoo
+        tst.l   ($44,a4)
+        bne.s   MagSai
+        bsr.w   BolaCria
+        moveq   #0,d0
+        move.w  ($BC,a4),d0
+        move.l  d0,-(sp)
+        jsr     ($3E32,a5)              ; Magneto_AirShotEndAnim(mira)
+        addq.l  #4,sp
+        bsr.w   MagAnim
+        lea     EstBolaFim(pc),a0
+        bsr.s   MagEstado
+        bra.s   MagSai
+
+; fim do gesto, e volta ao voo (ou à queda)
+EstBolaFim:
+        movem.l d3/a4,-(sp)
+        movea.l ($C,sp),a4
+        btst    #4,($4,a4)
+        beq.s   MagPousou
+        bsr.s   MagVoo
+        tst.l   ($44,a4)
+        bne.s   MagSai
+        tst.w   ($12,a4)
+        beq.s   .controle
+        move.l  (MAG_HOVER).l,d0
+        bsr.w   MagAnim
+.controle:
+        bsr.s   MagControle
+MagSai: moveq   #8,d0
+        and.w   ($4,a4),d0
+        movem.l (sp)+,d3/a4
+        rts
+
+; pousou no meio do gesto: direção segura volta ao latch e o controle roda já (como o tiro no ar)
+MagPousou:
+        bsr.w   MagPad
+        andi.w  #$C,d1
+        or.w    d1,(a1)
+        bsr.s   MagControle
+        move.l  a4,-(sp)
+        movea.l ($5C,a4),a0
+        jsr     (a0)
+        addq.l  #4,sp
+        movem.l (sp)+,d3/a4
+        rts
+
+MagControle:
+        movea.l (a4),a0
+        movea.l ($A6,a0),a0             ; XPlayer_StateControl
+MagEstado:
+        clr.w   ($6C,a4)
+        move.l  a0,($5C,a4)
+        rts
+
+; um quadro do voo (ou da queda) durante o gesto; não vira: a animação e a mira são do lado em que começou
+MagVoo:
+        bsr.w   MagPad
+        btst    #5,d1                   ; C seguro?
+        beq.s   .solta
+        tst.w   ($12,a4)
+        bne.s   .voa
+        moveq   #PAD_C,d0               ; começa a voar no meio do gesto, com a regra do MagnetoAr
+        and.w   (a1),d0
+        bne.s   .comeca
+        tst.b   (MAG_ARMADO,a4)
+        beq.s   .cai
+.comeca:
+        st      (MAG_ARMADO,a4)
+        move.w  #1,($12,a4)
+.voa:   andi.w  #$FFFF-PAD_C,(a1)
+        move.b  ($2E,a4),-(sp)
+        bsr.w   Voar
+        move.b  (sp)+,d0
+        andi.b  #$10,d0
+        andi.b  #$EF,($2E,a4)
+        or.b    d0,($2E,a4)
+        rts
+.solta: clr.w   ($12,a4)
+        clr.b   (MAG_ARMADO,a4)
+.cai:   movea.l ($8C,a4),a0             ; registro: gravidade normal
+        move.w  ($E,a0),($20,a4)
+        clr.w   ($1E,a4)
+        rts
+
+; a4 = jogador: cria a bola na mão, segura
+BolaCria:
+        movem.l d2-d3,-(sp)
+        move.w  ($BC,a4),d3
+        moveq   #0,d0
+        cmpi.w  #$701,($68,a4)          ; forte com mais de 7 barras, como no chão
+        blt.s   .fraca
+        moveq   #1,d0
+.fraca: move.l  d0,-(sp)
+        clr.l   -(sp)                   ; de pé
+        pea     (1).w                   ; do jogador
+        move.w  d3,d0                   ; 0 e 9 (reto para baixo) não existem no Magneto_BombOrigin
+        bne.s   .n0
+        moveq   #1,d0
+.n0:    cmpi.w  #9,d0
+        bne.s   .n9
+        moveq   #8,d0
+.n9:    ext.l   d0
+        move.l  d0,-(sp)
+        move.l  ($C,a4),-(sp)
+        move.l  ($8,a4),-(sp)
+        jsr     ($3E52,a5)              ; Magneto_SpawnFluxBomb
+        lea     ($18,sp),sp
+        move.l  d0,($BE,a4)
+        beq.s   .fim
+        movea.l d0,a0
+        move.b  #1,(BOMBA_SEGURA,a0)
+        tst.w   d3
+        beq.s   .baixo
+        cmpi.w  #9,d3
+        bne.s   .fim
+.baixo: move.l  #$1400,d0               ; a mão do tiro reto para baixo (Magneto_ShotOriginAir): 20, -18
+        tst.w   d3
+        bne.s   .dir
+        neg.l   d0
+.dir:   add.l   ($8,a4),d0
+        move.l  d0,($8,a0)
+        move.l  ($C,a4),d0
+        addi.l  #$1200,d0
+        move.l  d0,($C,a0)
+        move.l  #270<<8,($92,a0)        ; ângulo
+.fim:   movem.l (sp)+,d2-d3
+        rts
+        fimnovo
+
+; FluxBomb_HitTilesInArea $158658: coluna do fim da vista (câmera + 11 blocos). No Wide a explosão também
+; quebra os blocos das margens.
+        hook    $158658, BolaColunas, 8 ; moveq #$B,d1 / add.l d1,d0 / move.w d0,(-$10,a6)
+        novo
+BolaColunas:                            ; d5 = d0 = coluna da câmera
+        moveq   #$B,d1
+        add.l   d1,d0
+        tst.w   (WS_M).w
+        beq.s   .fim
+        move.w  (-$348E,a5),d5
+        add.w   (WS_NEGM).w,d5
+        bpl.s   .esq
+        moveq   #0,d5
+.esq:   asr.w   #5,d5
+        ext.l   d5
+        move.w  (-$348E,a5),d0
+        add.w   (WSV_DIR).w,d0
+        subq.w  #1,d0
+        asr.w   #5,d0
+.fim:   move.w  d0,(-$10,a6)
+        rts
+        fimnovo
+
+        novo
 ; Voar: a4 = jogador, d1 = botões seguros. Direção -> aceleração em +$1E/+$20 até a velocidade
 ; VOO_VEL (VOO_DIAG na diagonal); sem direção, Magneto_HoverDamp(jogador, 1, 1) como o original.
 Voar:

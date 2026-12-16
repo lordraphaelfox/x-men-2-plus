@@ -326,7 +326,7 @@ Constants at the top of `main.asm`; test `testes/teste_poderes.py` (measures mod
   downward with charge 9, lands at y 448; start of SentinelsD1 upward (stops at the ceiling block) and to the left
   (negative x, outside the map): returns to (80, 1056) in 8 frames, same health and lives.
 
-**Magneto** (flies with A held in the air): `Magneto_AirSteer` $1CDB32 (slot +$8A). In the original A in the air turns
+**Magneto** (up to v0.14, flies with A held in the air; **in v0.15 it is the second C**, see "Magneto in v0.15"): `Magneto_AirSteer` $1CDB32 (slot +$8A). In the original A in the air turns
 floating on/off (animation `Tbl_MagnetoAnim`; `Magneto_HoverDamp` brakes -v/8 and sways). Hook `MagnetoAr` at $1CDB3E:
 A pressed now starts it (like the original); while floating, A held keeps it and the d-pad gives acceleration in +$1E/+$20
 up to `VOO_VEL` ($280 = 2.5 px/frame; diagonal $1C4) with at most `VOO_ACEL` per frame; with no direction, the
@@ -336,6 +336,17 @@ game's collision (SentinelsD1: climbs to the ceiling at y 952 and stops). The sh
 $1CDEB2 / `StateAirShotEnd` $1CDDA4, untouched: he fires, goes back to floating and keeps flying. Measured in 30
 frames: up -63, down +61, sides ±61, diagonal (46, -46); original 0 (only sways); released, falls 93 px in 40 f.
 Valid for P2 (controller 2).
+
+**Magneto in v0.15** (`patch/main.asm`; test `teste_magneto.py`).
+- He has no double jump (+$92 = `XPlayer_CanDoubleJumpNo`), so the second C was free. The player class is the method table
+  $11379A; neither the boss ($035B5C) nor EVILMAGNETO ($099EF6) uses `Magneto_AirSteer`.
+- **Flight:** `MagnetoAr` starts with C in the latch (pressed in the air) and goes on while C is held. Object +$E0.b (`MAG_ARMADO`) = the
+  held C was pressed in the air, so flight resumes after a dodge, hit or shot. The jump cut does not apply while flying.
+- **Ball = flux bomb** $FFE7AC, class $159AB4: the original stopped it after 45 frames at 2 px = 90 px (`FluxBomb_StartHeld` $158FE4,
+  `StateHeld` $159030). `BolaSegura` ($15903A) keeps it going while the owner holds A and it is more than 8 px from the edge
+  of the view, only on the axis it moves along. A hit on Magneto releases it (original).
+- **In the air:** slots +$C6/+$CA/+$CE ($113860-$11386B) -> `MagBolaAr`; states `EstBolaLanca` and `EstBolaFim`.
+- **Breakable blocks on Wide:** `FluxBomb_HitTilesInArea` only saw 12 columns from the camera; `BolaColunas` ($158658) adds the margins.
 
 **Cyclops** (beam crosses the view): the beam is sprite pieces from a record per direction and strength level
 (`Cyclops_StartBeam` $1E2CFC). Records (pointers in the jump table, `$200 + jt + 2`): jt $4A4A/$4A82
@@ -507,6 +518,16 @@ original's drawing. Nothing of the mod runs extra on the title: 60-frame trace i
 waiting (22,773 instructions in the mod, 23,073 in the original). Cost on the PC per frame: title 0.85 ms (mod) x 0.98 ms
 (original) at 500%, lower than Siberia's. The test device runs the Wide core with **overclock 500%** and 10 extra columns
 (400 px, default): `RetroArch/config/Genesis Plus GX Wide/Genesis Plus GX Wide.opt`.
+
+## Wide view not turning on (v0.14 bug, fixed in v0.15)
+
+Two faults in the `DetectaWide` probe made the mod run as 4:3 inside the 400 px:
+- **Frameskip:** a frame skipped by the core is not drawn and does not set the collision bit. With `frameskip = "auto"`, if the 4
+  probe frames were skipped, the margin stayed 0 until a restart.
+- **Reset in the middle of a level:** the control probe (X 40) saw a collision. Starting on VBlank removed every failure.
+- **Fix (`WsSonda`):** wait for VBlank, clear the status and put 30 sprites on line 80. Bit 6 (sprite overflow, set on both cores)
+  proves the frame was drawn; each probe only decides with it, after 4 to 180 frames. Test: `teste_sonda.py`.
+- A savestate made with the margin at 0 stays that way.
 
 ## Dynamic swap of step 5 (2026-12-14)
 
@@ -967,6 +988,26 @@ Note: the Ultimate's code at $2092xx-$2094xx sits in the space where the SRAM is
 it works because the SRAM is only turned on during the save. In our mod (step 6) the save goes at $300000 if the
 ROM passes 2 MiB (Urban Strike lesson) or the new code stays below $200000.
 
+## VBlank wait asleep (v0.15)
+
+`NovoWaitVBlank` (`main.asm`, `DORME`) used to poll the VDP status, and the emulator interpreted every turn. Now it sleeps with `STOP #$2000`.
+- **When it sleeps:** V-int hook = `VDP_FrameUpdate`, V-int on in register 1, mask 0 and outside VBlank. Otherwise, the old wait.
+- **Gain at 500%** (ms per frame on the PC): normal core 0.85 against 1.43, Wide 0.88 against 1.35; 37-44% and 29-36% over all runs.
+- **Same game:** 23 levels, 1P and 2P, two cores, 400 and 500%: RAM (minus the stack), VRAM and screen identical, 184 of 184.
+- **Genesis Plus GX trap:** with overclock it runs a few instructions after `STOP`. If one of them masks the V-int, the CPU never wakes
+  up. Here the next instruction opens the mask. Tests: `teste_espera.py`, `teste_dorme.py`.
+
+## CloneA5 in 2P: frozen screen on entry (fixed in v0.16)
+
+Entering scene 43 with two players could stop the game for 43-64 s at 100% and 8-12 s at 500%.
+- **The garbage is in the original too:** in 2P `CloneA5_InitCamera` calls `CloneA5_CamApply` before `BroodBoss_Init` ($0866CE) sets
+  `g_SceneVar3B24`/`3B22` (arena x/y). What is there is the pointer to the selection cursor, read as y = 27284. The original gets
+  away with it because `Map_StreamRows` limits the drawing to `g_FgMapExtraH`.
+- **The fault was the mod's:** `SaltoStream` brought `g_FgStreamY` close to that scroll, outside the map. The limit `g_FgMapExtraH - y` went
+  negative and the `dbra` wrapped: ~62 thousand rows.
+- **Fix:** `SaltoStream` clamps the scroll to the map first. Now VBlank stops for 2-4 frames at 100% and 0 at 500% (original 16-17 and 2).
+- Of the 23 levels, only this one opens with garbage in the camera. Test: `teste_carga.py`.
+
 ## Free space in the ROM
 
 - `$1FFED2-$1FFFFF` is $FF after the sound driver (BillyTime uses $1FFEF0-$1FFFCF). Little. `mdpatch` expands
@@ -1000,11 +1041,14 @@ coyote, buffer, jump cut, dash, cancel attack, acceleration; 6 and 3 buttons on 
 right, mod on at the 1st step of each level's loop; 1P and 2P on the 2 cores; and the 4 boot demos without the mod,
 including skipped with START).
 `teste_progresso.py` (nothing locks progress: 36 cases on the 2 cores, 21 of them fail in v0.9 and 5 in v0.10; the robot lives in `robo.py`; see "Gates and
-locks").
+locks"). `teste_magneto.py` (flight and ball), `teste_sonda.py` (Wide detection on boot and reset, with and without Frameskip),
+`teste_espera.py` and `teste_dorme.py` (VBlank wait asleep: same game, never sleeps forever), `teste_carga.py` (entering every level without a frozen screen).
 Tools: `caca_overclock.py` (state at 100% + input by pass, compares RAM/screen/VRAM/CRAM between CPU
 Speeds; `tudo` sweeps the 23 levels), `cenas_overclock.py` (duration of the scenes outside the level by CPU Speed).
 
 ## Log
+- 2026-12-16: v0.16, CloneA5 in 2P no longer freezes on entry.
+- 2026-12-15: v0.15, Magneto's flight on the second C and ball to the edge, Wide view always on, VBlank wait with `STOP`.
 - 2026-12-15: v0.14, swap with 0.5 s standing still instead of 3 s and the 2P row at the bottom (section "When the swap unlocks").
 - 2026-12-15: end of the sweep (for v0.11): fixed direction of the SentinelsB2 barriers, `FaseFalhou` criterion, Exodus,
   Deathbird that vanished in the dive, X-Man that entered outside the map after Cyclops/Gambit, SavageBio, SavageA2/A3 doors and end of the game taken to the next level (`testes/robo.py`).
