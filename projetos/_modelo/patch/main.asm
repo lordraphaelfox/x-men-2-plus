@@ -4,6 +4,7 @@
 ; Antes de um hook, veja onde caem as instruções:  python ferramentas\mdis.py ROM $ENDERECO
 
         include "simbolos.inc"          ; nomes dados no Ghidra (mdghidra.py <jogo> simbolos)
+        include "nucleo.inc"            ; ferramentas/asm: SondaWide, MargemWide, EsperaFlag, EsperaVBlank
 
 ; Exemplo (Sonic 1): vidas iniciais 3 -> 9
 ;       hook    $3348, VidasIniciais, 6 ; em $3348: move.b #3,($FFFE12).w (6 bytes)

@@ -84,6 +84,11 @@ os detalhes do jogo estão em `projetos/urban-strike/NOTAS.md`.
 - **mdtrace**: dois eventos do mesmo botão no `--input` apagavam um ao outro
   (corrigido). Desconfie da ferramenta quando um caminho óbvio não acontece.
 
+- **"Parada" igual em todas as velocidades pode ser travamento, não espera.** No Landstalker, 496 quadros sem volta do laço
+  pareciam uma cena; era uma exceção que o jogo só grava na RAM. Todo medidor confere a exceção antes de classificar.
+- **Disassembly que remonta byte a byte não garante a variante expandida.** A de 4 MB do Landstalker tinha a SRAM protegida
+  contra escrita e tabelas em endereço ímpar. Prove save e troca de sala antes de construir em cima.
+
 ## Processo com quem pede o mod
 
 - Ele decide por rodadas de perguntas até dizer "comece"; a especificação
@@ -548,3 +553,61 @@ O mod adiantava o ponto de partida do desenho do mapa para perto da rolagem. O j
 rolagem, sem efeito, porque a rotina limitava o desenho ao mapa. Com o ponto de partida já fora do mapa, esse limite ficou
 negativo, o `dbra` deu a volta e a tela parou quase um minuto. Antes de gravar num estado do jogo, veja que faixa a rotina
 seguinte supõe e prenda o valor a ela. E meça o original antes de concluir que o valor estranho é do mod: aqui o lixo era dos dois.
+
+## Código novo no meio do laço muda as sobras de registrador (Landstalker, 16/12/2026)
+
+Com o segundo jogador em campo, o teleporte travava: a rotina do efeito fazia `move.w d0,d1` e indexava uma tabela com `d1.l`. O
+original funcionava porque o alto de `d1` calhava de ser zero. Gancho no laço principal deve preservar todos os registradores, mesmo
+os que o jogo "não usa" depois. Para achar o ponto, pôr `bra *` (`60FE`) num rótulo por vez numa cópia da ROM, carregar o mesmo
+savestate e ver quais são alcançados antes da exceção.
+
+## Comparar original e mod quadro a quadro exige domar o sorteio (Landstalker, 16/12/2026)
+
+O sorteio somava um registrador inteiro com sobra do código interrompido pela V-int, e 67 de 162 salas "mudavam" sem defeito nenhum. Anule
+essa soma nas duas cópias e regrave a semente a cada quadro. Aí a comparação fica exata e mostra o que é real: aqui, uma câmera
+que parava 2 px atrás quando uma cena travava o laço e um canto do mapa que perdia uma faixa.
+
+## Segundo jogador: rotina do primeiro com outro registrador-base, e as globais trocadas (Landstalker, 16/12/2026)
+
+Passar as rotinas do jogador para `a5` e trocar as poucas globais em volta do passo dá física idêntica sem duplicar código. O teste que prova:
+os dois no mesmo lugar, com as mesmas entradas, têm de andar colados (397 salas, 85 mil passos, nenhuma diferença).
+
+## RAM "livre" se prova no jogo inteiro, com a introdução e o final (Landstalker, 16/12/2026)
+
+A sentinela passou em 270 salas, e mesmo assim a sala da introdução e a cena depois do chefe final enchiam a faixa com um valor fixo, por um laço que
+começa num buffer 4 KB antes. A busca por símbolo não mostra isso. Procure laços de preenchimento e calcule onde cada um termina.
+
+## Leitura própria do controle: feche as interrupções (Landstalker, 16/12/2026)
+
+Se a V-int também lê o controle, ela pode mudar o TH entre a sua escrita e a sua leitura, e botão preso aparece como solto de vez em quando.
+
+## Trocar rotina lenta por rápida: duas ROMs em lockstep, não revisão (Landstalker, 16/12/2026)
+
+Deixe a antiga nos fontes atrás de uma chave, monte as duas ROMs e compare a RAM inteira e a imagem a cada quadro, em centenas de salas. Achou
+comando de DMA com as palavras trocadas e registrador estragado que nenhum teste de jogo acusaria. Diferença que some ao mudar a CPU Speed é
+defasagem de um quadro, não defeito: repita a sala em outra velocidade antes de investigar. Laço "cada um contra todos" rende mais
+desenrolado (um trecho por entidade, entrando no meio conforme a quantidade): de ~75 para ~30 ciclos por par.
+
+## Câmera suave em jogo isométrico: filtre na tela, não no mapa (Landstalker, 16/12/2026)
+
+Suavizar os eixos A e B do mapa e arredondar cada um faz a tela tremer 1 px para o lado ao andar reto. Filtre x e y da tela, com fração, e
+só então volte para A e B. Câmera em pixel ímpar quebra código do jogo que supõe posição par (aqui, o redesenho ao voltar do menu).
+
+## MAME com a interface do mdtest: `ferramentas/mdmame.py` (Landstalker, 16/12/2026)
+
+Os scripts de teste rodam nele quase sem mudança (`run`, `r8`, `w16`, `vram`), com dois controles de 6 botões e SRAM pronta; sem savestate. Use para
+conferir o que o Genesis Plus GX perdoa: leitura do controle e dados ao VDP fora do VBlank.
+
+## Tolerância de beirada sem aumentar o alcance (Landstalker, 16/12/2026)
+
+Aceitar o pulo alguns quadros depois da borda faz o personagem pousar mais longe, o que abre atalhos no mapa. Comece o pulo atrasado no passo em
+que ele já estaria e recupere a altura que falta aos poucos, até juntar-se à curva do pulo dado na borda: o ganho medido foi zero. Arme a janela só
+no passo do próprio personagem; assim alçapão, empurrão e plataforma que some ficam de fora sem lista de exceções. Ponha as janelas em bytes na ROM:
+zeradas numa cópia, dão a referência para o teste de "igual ao original".
+
+## Revisar texto: ler a caixa da VRAM e comparar com a fonte (Landstalker, 17/12/2026)
+
+Chamar a rotina de texto do jogo com cada mensagem e comparar os pixels da caixa com a fonte desenhada em Python custa 1 minuto para 98
+mensagens e prova o que a conta de largura só supõe. Achou dois defeitos que ninguém procurava: a última letra que o texto acelerado não
+mostrava quando a mensagem acaba sem prompt, e uma fala da original cortada no meio da palavra por causa do nome de quem fala.
+Para sprite, "defeito" só vale com prova em outro quadro do mesmo sprite: de 124 quadros com furo de 1 pixel, só 4 passaram.

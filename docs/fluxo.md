@@ -11,6 +11,9 @@ python ferramentas\mdtool.py info roms\Nome do Jogo (USA).bin
 `importar` copia para `roms/`, converte SMD→BIN se preciso e imprime header,
 checksum, CRC32/SHA-1 (para conferir com o No-Intro). Anote no `NOTAS.md`.
 
+Todo mod leva widescreen e o critério de velocidade: a ordem de trabalho está em
+`widescreen-e-otimizacao.md`.
+
 Antes de tudo, procure uma disassembly pública do jogo
 (<https://info.sonicretro.org/Disassemblies>, GitHub). Se existir, siga o
 caminho A; senão, o B.

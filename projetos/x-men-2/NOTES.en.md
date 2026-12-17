@@ -627,6 +627,24 @@ All in `patch/troca.asm`:
 - In the tests: lowering life through RAM counts as damage (resets the counter), and killing without setting +$6A = 40000 lets an enemy
   restart the death.
 
+### Depth of whoever comes in (v0.16 bug, fixed on 2026-12-16, build $92C6)
+In v0.16 whoever came in through the swap sometimes showed up behind the scenery. It's layering, not position.
+- **Field:** object +$2E bit 2 = sprite priority ($8000 in the attribute, in front of plane A). It also orders the draw
+  list: `g_DrawNodes` $FFEEB4 (30 x $14), key at +$10, with $400 when the bit is off; the object's node at +$88.
+- **Who sets it:** the level, once, when placing the players at the start: SentinelsA1 (6), BaniMazaB2 (19), BaniMazaA2 (23), SpaceB1 (35),
+  SpaceA1 (37), CloneA1 (39), CloneA5 (43). At the end of AvalonB2 (11) `BigAcolyte_ActWaitPlayers` ($010B3C) sets it past
+  x $19C0 and stops checking once everyone passes $1A5E. In the other levels the bit is 0 on purpose.
+- **Cause:** the Init that `Player_SetCharacter` calls clears the object; the routine only copies the bit from a living partner. In the original
+  that's enough (only 2P comes in this way, with P1 on the field). On a 1P swap the bit was gone until the end of the level. BaniMazaB2 got away with it:
+  it sets the bit again on the next frame. In 2P the error was the opposite: whoever was behind took the partner's bit.
+- **Fix** (`troca.asm`): `PoeXMen` keeps the bit (bit 31 of d4) of whoever was on the field, the partner or the dead one itself, and
+  `PoePrioridade` puts it back, on or off, with `DrawList_SetPriority` (jt $4F7A). It covers swap, return from death and 2P joining.
+  Cards, bomb and shots copy the player's bit when they spawn, so they come back with it.
+- **Other fields the level writes on the player:** +$90 bit $200000 (`XClone_LockArena`) only means "still crouching", which the game
+  clears on standing up. Layer +$42 comes back on landing. Nothing else is lost.
+- Test: `teste_prioridade.py` (object, list and the sprite table in VRAM; 22 levels, 1P and 2P, 2 cores; 17 failures on $70AB).
+  In SavageA2/A3 the water rises and hurts nonstop (`g_WaterHurts` $FFC5EC, `Water_DrawHook` $0C0FD2), and the swap doesn't open there; the test turns it off.
+
 ### Game routines used
 - `Player_SetCharacter` $005FA2 (class, player): alive = Kill + Init in the same place; dead = at the partner or
   at the center of the camera; life $700; Activate. May dirty d2-d4/a2 (save them).
@@ -1042,11 +1060,12 @@ right, mod on at the 1st step of each level's loop; 1P and 2P on the 2 cores; an
 including skipped with START).
 `teste_progresso.py` (nothing locks progress: 36 cases on the 2 cores, 21 of them fail in v0.9 and 5 in v0.10; the robot lives in `robo.py`; see "Gates and
 locks"). `teste_magneto.py` (flight and ball), `teste_sonda.py` (Wide detection on boot and reset, with and without Frameskip),
-`teste_espera.py` and `teste_dorme.py` (VBlank wait asleep: same game, never sleeps forever), `teste_carga.py` (entering every level without a frozen screen).
+`teste_espera.py` and `teste_dorme.py` (VBlank wait asleep: same game, never sleeps forever), `teste_carga.py` (entering every level without a frozen screen), `teste_prioridade.py` (whoever comes in doesn't go behind the scenery).
 Tools: `caca_overclock.py` (state at 100% + input by pass, compares RAM/screen/VRAM/CRAM between CPU
 Speeds; `tudo` sweeps the 23 levels), `cenas_overclock.py` (duration of the scenes outside the level by CPU Speed).
 
 ## Log
+- 2026-12-16: $92C6 (based on v0.16): whoever comes in stays at the same depth as whoever was there ("Depth of whoever comes in").
 - 2026-12-16: v0.16, CloneA5 in 2P no longer freezes on entry.
 - 2026-12-15: v0.15, Magneto's flight on the second C and ball to the edge, Wide view always on, VBlank wait with `STOP`.
 - 2026-12-15: v0.14, swap with 0.5 s standing still instead of 3 s and the 2P row at the bottom (section "When the swap unlocks").
@@ -1081,3 +1100,6 @@ Speeds; `tudo` sweeps the 23 levels), `cenas_overclock.py` (duration of the scen
   and X-Man swap mid-level.
 - 2026-12-14: finish of step 4. Mirroring of the strips on the fixed screens and in the AvalonA2 room (`EspelhoFaixas`),
   sprites only in the strips vanish outside the levels; title framerate measured: same as the original. Test device at 500% on Wide.
+- 2026-12-16: the Wide probe, filling the width variables and the VBlank wait moved from `patch/` to
+  `ferramentas/asm/nucleo.inc` (macros `SondaWide`, `MargemWide`, `EsperaVBlank`). The ROM comes out identical to v0.16 ($70AB),
+  also with `-D DORME=0` and `-D SEM_WIDE=1`.

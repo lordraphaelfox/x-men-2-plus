@@ -2,7 +2,7 @@
 
 **English** | [Português](README.pt-BR.md)
 
-A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.16 beta.
+A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.17 beta.
 
 ![Cyclops' beam crossing the 400-pixel picture](imagens/tela-larga.png)
 
@@ -12,7 +12,7 @@ The file is 19 KB and holds only the changes. To play, you need your own X-Men 2
 
 This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) and [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
-- [What's new in 0.16](#whats-new-in-016)
+- [What's new in 0.17](#whats-new-in-017)
 - [What the mod changes](#what-the-mod-changes)
 - [How to apply the mod](#how-to-apply-the-mod)
 - [How to play](#how-to-play)
@@ -22,11 +22,12 @@ This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelf
 - [Building the mod from source](#building-the-mod-from-source)
 - [Credits and license](#credits-and-license)
 
-## What's new in 0.16
+## What's new in 0.17
 
 If you have version 0.14, this is what changed since then.
 
 - **The last stage no longer freezes with two players.** In 0.14 the picture could stop for 8 seconds to a minute when you got there, depending on the CPU speed. It was the mod's fault.
+- **The X-Man who comes in no longer hides behind the scenery.** After a switch, a death or player 2 joining, the new one could walk behind walls and machines for the rest of the stage, in seven of them. The switch was dropping a flag the stage gives the player.
 - **Magneto flies with C.** Jump, then press C again in the air and hold it.
 - **Magneto's energy ball crosses the screen.** It goes on while you hold A and blows up when you let go, or at the edge of the picture. He can throw it in the air too.
 - **Widescreen turns on every time.** With the core's Frameskip on auto, the game could start in 4:3 with garbage on the sides.
@@ -90,7 +91,7 @@ You'll combine two files: your ROM and the `.bps` from this repository. The ROM 
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-The result has 2,162,688 bytes, CRC32 `3E6F3417` and MD5 `8079dc485a17254cf838c4a924bef5bd`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
+The result has 2,162,688 bytes, CRC32 `FA542F26` and MD5 `04e1d978f89e8b29d2301272d2fbe335`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
 
 ### In your browser
 
@@ -157,8 +158,8 @@ Claude wrote the code, through Claude Code. I decided what the game should be, p
 |---|---|
 | Time up to version 0.14 | 2 days, December 14 and 15, 2026 |
 | Conversations with Claude up to 0.14 | 12, counting the one that published it |
-| Mod code | 5,630 lines of assembly, plus what the scripts generate |
-| Automated tests | 23 |
+| Mod code | 5,756 lines of assembly, plus what the scripts generate |
+| Automated tests | 24 |
 
 ### 1. Someone had already mapped the game
 

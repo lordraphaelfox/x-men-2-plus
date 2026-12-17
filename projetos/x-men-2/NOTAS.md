@@ -649,6 +649,24 @@ Tudo em `patch/troca.asm`:
 - Nos testes: baixar a vida pela RAM conta como dano (zera o contador), e matar sem pôr +$6A = 40000 deixa um inimigo
   recomeçar a morte.
 
+### Profundidade de quem entra (bug da v0.16, corrigido em 16/12/2026, build $92C6)
+Na v0.16 quem entrava pela troca às vezes aparecia atrás do cenário. É camada, não posição.
+- **Campo:** objeto +$2E bit 2 = prioridade do sprite ($8000 no atributo, na frente do plano A). Também ordena a lista de
+  desenho: `g_DrawNodes` $FFEEB4 (30 x $14), chave em +$10, com $400 quando o bit está desligado; nó do objeto em +$88.
+- **Quem liga:** a fase, uma vez, ao pôr os jogadores no começo: SentinelsA1 (6), BaniMazaB2 (19), BaniMazaA2 (23), SpaceB1 (35),
+  SpaceA1 (37), CloneA1 (39), CloneA5 (43). No fim da AvalonB2 (11) o `BigAcolyte_ActWaitPlayers` ($010B3C) liga depois de
+  x $19C0 e para de conferir quando todos passam de $1A5E. Nas outras fases o bit é 0 de propósito.
+- **Causa:** o Init que o `Player_SetCharacter` chama zera o objeto; a rotina só copia o bit do parceiro vivo. No original
+  basta (só o 2P entra assim, com o P1 em campo). Na troca em 1P o bit sumia até o fim da fase. A BaniMazaB2 escapava: ela
+  repõe o bit no quadro seguinte. Em 2P o erro era o oposto: quem estava atrás ganhava o bit do parceiro.
+- **Correção** (`troca.asm`): `PoeXMen` guarda o bit (bit 31 de d4) de quem estava em campo, do parceiro ou do próprio morto, e
+  `PoePrioridade` o repõe, ligado ou desligado, com `DrawList_SetPriority` (jt $4F7A). Vale para troca, volta da morte e entrada do 2P.
+  Cartas, bomba e tiros copiam o bit do jogador ao nascer, então voltam junto.
+- **Outros campos que a fase escreve no jogador:** +$90 bit $200000 (`XClone_LockArena`) é só "continua agachado", que o jogo
+  zera ao ficar em pé. A camada +$42 volta ao pousar. Nada mais se perde.
+- Teste: `teste_prioridade.py` (objeto, lista e tabela de sprites da VRAM; 22 fases, 1P e 2P, 2 núcleos; 17 falhas na $70AB).
+  Na SavageA2/A3 a água sobe e fere sem parar (`g_WaterHurts` $FFC5EC, `Water_DrawHook` $0C0FD2), e ali a troca não abre; o teste a desliga.
+
 ### Rotinas do jogo usadas
 - `Player_SetCharacter` $005FA2 (classe, jogador): vivo = Kill + Init no mesmo lugar; morto = no parceiro ou
   no centro da câmera; vida $700; Activate. Pode sujar d2-d4/a2 (guardar).
@@ -1114,12 +1132,14 @@ coyote, buffer, corte do pulo, dash, cancelar ataque, aceleração; 6 e 3 botõe
 certos, mod ligado no 1º passo do laço de cada fase; 1P e 2P nos 2 núcleos; e as 4 demos do boot sem o mod,
 inclusive pulada com START).
 `teste_carga.py` (entrada das fases sem tela parada: em ordem, ao acaso, pelo CONTINUE e com lixo na câmera; `--medir`, `CARGA_LOTES`, `CARGA_CASOS`),
+`teste_prioridade.py` (quem entra em campo não vai para trás do cenário),
 `teste_sonda.py` (detecção do núcleo Wide: ligar e resetar, com e sem Frameskip, nos 2 núcleos; `SONDA_N`, `SONDA_LOTES` aumentam as tentativas), `teste_progresso.py` (nada tranca o progresso: 36 casos nos 2 núcleos, 21 deles falham na v0.9 e 5 na v0.10; o robô fica em `robo.py`; ver "Portões e
 trancas").
 Ferramentas: `caca_overclock.py` (estado a 100% + entrada pela passada, compara RAM/tela/VRAM/CRAM entre CPU
 Speeds; `tudo` varre as 23 fases), `cenas_overclock.py` (duração das cenas fora da fase por CPU Speed).
 
 ## Diário
+- 2026-12-16: $92C6 (base v0.16): quem entra em campo fica na mesma profundidade de quem estava ("Profundidade de quem entra").
 - 2026-12-16: v0.16 ($70AB): a CloneA5 em 2P não para mais a tela (seção "CloneA5 em 2P").
 - 2026-12-15: v0.15 ($F871): voo do Magneto no segundo C e bola até a borda, vista larga ligando sempre, espera do VBlank com `STOP`.
 - 2026-12-15: sonda do núcleo Wide corrigida (Frameskip e reset), `teste_sonda.py`; build $6084 (seção "Vista larga não ligou no aparelho de teste").
@@ -1155,3 +1175,6 @@ Speeds; `tudo` varre as 23 fases), `cenas_overclock.py` (duração das cenas for
   e troca de X-Men no meio da fase.
 - 2026-12-14: acabamento do passo 4. Espelho das faixas nas telas fixas e na sala AvalonA2 (`EspelhoFaixas`),
   sprites só nas faixas somem fora das fases; framerate do título medido: igual ao original. Aparelho de teste a 500% no Wide.
+- 2026-12-16: a sonda do Wide, o preenchimento das variáveis de largura e a espera do VBlank saíram do `patch/` para
+  `ferramentas/asm/nucleo.inc` (macros `SondaWide`, `MargemWide`, `EsperaVBlank`). A ROM sai idêntica à da v0.16 ($70AB),
+  também com `-D DORME=0` e `-D SEM_WIDE=1`.

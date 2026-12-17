@@ -43,7 +43,6 @@ CAM_AVANCA      equ     $FFFF3C         ; word: px que a câmera vai à frente n
 WS_FIMRAM       equ     $FFFF80         ; wide_cortes.inc usa $FFFF40-$FFFF7F
 
 WS_MARGEM       equ     40              ; px de cada lado no Wide (10 colunas extras = 400 px)
-WS_SPR_X        equ     460             ; X de hardware do teste: fora dos 320, dentro dos 400
 
 ; Câmera (valores de sensação)
         ifndef CAM_MODERNA
@@ -90,130 +89,18 @@ DetectaWide:
         move.w  sr,-(sp)
         move.w  #$2700,sr
         movem.l d0-d2/a0-a2,-(sp)
-        lea     ($C00004).l,a0
-        lea     ($C00000).l,a1
-        tst.w   (a0)
-        lea     .regs(pc),a2
-        moveq   #(.regsfim-.regs)/2-1,d1
-.r:     move.w  (a2)+,(a0)
-        dbra    d1,.r
-        move.l  #$40200000,(a0)         ; VRAM $0020: tile 1 cheio (cor 1)
-        moveq   #7,d1
-.t:     move.l  #$11111111,(a1)
-        dbra    d1,.t
-        moveq   #40,d0                  ; controle: fora da vista nos dois núcleos. Um emulador
-        bsr.s   WsSonda                 ; que conta colisão fora da tela (o MAME conta) fica normal
-        move.b  d2,(WS_ST).w
-        moveq   #0,d0
-        btst    #5,d2
-        bne.s   .normal
-        move.w  #WS_SPR_X,d0
-        bsr.s   WsSonda
-        move.b  d2,(WS_ST+1).w
-        moveq   #0,d0
-        btst    #5,d2
-        beq.s   .normal
-        moveq   #1,d0
-.normal:
-        move.b  d0,(WS_WIDE).w
-        move.w  #$8134,(a0)             ; tela desligada de novo
-        move.l  #$70000003,(a0)         ; apaga os 32 sprites e o tile
-        moveq   #63,d1
-.z1:    clr.l   (a1)
-        dbra    d1,.z1
-        move.l  #$40200000,(a0)
-        moveq   #7,d1
-.z2:    clr.l   (a1)
-        dbra    d1,.z2
+        SondaWide WS_WIDE, WS_ST        ; ferramentas/asm/nucleo.inc
         bsr.w   WsPreenche
         movem.l (sp)+,d0-d2/a0-a2
         move.w  (sp)+,sr
         jsr     ($4192,a5)              ; refaz: Sys_InitHardware
         jmp     ($5042,a5)              ; Spr_InitLinks (volta direto para Game_Main)
-.regs:  dc.w    $8004,$8174,$8230,$8338,$8407,$8578,$8700,$8A00,$8B00,$8C81,$8D3D,$8F02,$9001,$9100,$9200
-.regsfim:
-
-; Dois sprites 8x8 sobrepostos em (d0, linha 50) e 30 lado a lado na linha 80; d2 = status da VDP acumulado em pelo
-; menos 4 quadros inteiros: bit 5 = colisão, bit 6 = excesso de sprites na linha 80, que liga nos dois núcleos se o quadro
-; foi desenhado. O Frameskip do RetroArch pula quadros no boot e quadro pulado não liga nada: espera o bit 6 (até 180).
-; Começar no VBlank tira a colisão dos sprites do jogo que ainda estavam na tela num reset.
-WsSonda:
-        move.l  #$70000003,(a0)         ; VRAM $F000
-        move.w  #128+50,(a1)
-        move.w  #$0001,(a1)
-        move.w  #$0001,(a1)
-        move.w  d0,(a1)
-        move.w  #128+50,(a1)
-        move.w  #$0002,(a1)
-        move.w  #$0001,(a1)
-        move.w  d0,(a1)
-        moveq   #2,d1                   ; 30 sprites lado a lado na linha 80: excesso (bit 6) = quadro desenhado
-.enche: move.w  #128+80,(a1)
-        move.w  d1,d2
-        addq.w  #1,d2
-        cmpi.w  #32,d2
-        bne.s   .liga
-        moveq   #0,d2
-.liga:  move.w  d2,(a1)
-        move.w  #$0001,(a1)
-        move.w  d1,d2
-        lsl.w   #3,d2
-        addi.w  #128+16,d2
-        move.w  d2,(a1)
-        addq.w  #1,d1
-        cmpi.w  #32,d1
-        bne.s   .enche
-.v1:    move.w  (a0),d2                 ; conta só quadros inteiros: espera o próximo VBlank começar
-        btst    #3,d2
-        bne.s   .v1
-.v2:    move.w  (a0),d2
-        btst    #3,d2
-        beq.s   .v2
-        tst.w   (a0)                    ; zera as flags
-        moveq   #0,d2
-        moveq   #0,d1
-.q:     move.w  (a0),d0
-        or.w    d0,d2
-        btst    #3,d0
-        bne.s   .q                      ; espera sair do VBlank
-.q2:    move.w  (a0),d0
-        or.w    d0,d2
-        btst    #3,d0
-        beq.s   .q2                     ; e entrar no próximo
-        addq.w  #1,d1
-        cmpi.w  #4,d1
-        blo.s   .q
-        btst    #6,d2                   ; nenhum quadro desenhado ainda (frameskip)?
-        bne.s   .fim
-        cmpi.w  #180,d1                 ; desiste em 3 s
-        blo.s   .q
-.fim:   rts
+        SondaWideDados
 
 ; Preenche as variáveis de largura (WsTabela: base + mult * M)
 WsPreenche:
-        moveq   #0,d1
+        MargemWide WS_WIDE, WS_MARGEM, WS_M, WS_NEGM, WsTabela
         tst.b   (WS_WIDE).w
-        beq.s   .m
-        moveq   #WS_MARGEM,d1
-.m:     move.w  d1,(WS_M).w
-        move.w  d1,d0
-        neg.w   d0
-        move.w  d0,(WS_NEGM).w
-        lea     WsTabela(pc),a0
-.lp:    move.w  (a0)+,d0                ; endereço curto
-        beq.s   .fim
-        movea.w d0,a1
-        move.l  (a0)+,d2                ; base
-        move.w  (a0)+,d0                ; mult
-        muls.w  d1,d0
-        add.l   d0,d2
-        cmpi.w  #4,(a0)+
-        beq.s   .l
-        move.w  d2,(a1)
-        bra.s   .lp
-.l:     move.l  d2,(a1)
-        bra.s   .lp
-.fim:   tst.b   (WS_WIDE).w
         beq.s   .ok
         move.l  #-$8000,(WSV_SPRDRAW).w ; Spr_Draw: sempre o caminho com corte por peça
         clr.w   (WSV_ESTREITO).w        ; streamer: o plano inteiro (64 colunas)

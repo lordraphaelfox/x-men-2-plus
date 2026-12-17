@@ -97,6 +97,7 @@ JT_ENDAFTER     equ     $4F8A
 JT_SOLTA        equ     $4E7A           ; Obj_Detach
 JT_TIMERFREE    equ     $4FEA           ; Timer_Free
 JT_RAND         equ     $417A
+JT_DRAWPRIO     equ     $4F7A           ; DrawList_SetPriority(nó, na frente, camada, +6 & 8)
 JT_SEED         equ     $4182           ; Rand_Seed(long)
 JT_P1VIDA       equ     $4A             ; Player1_StartLife
 J_SCNLOGO       equ     $FFC676         ; g_ScnLogoAndDemo (byte, id da cena do logo e demos)
@@ -356,6 +357,12 @@ PoeXMen:
         moveq   #$30,d4
         and.w   ($C0,a2),d4
 .semmodo:
+        ; bit 31 de d4: prioridade do sprite (+$2E bit 2, na frente do plano A). Quem a liga é a fase, ao pôr
+        ; os jogadores no começo ou num gatilho; o Init a zera e o Player_SetCharacter só a copia do parceiro
+        btst    #2,($2E,a2)
+        beq.s   .semprio
+        bset    #31,d4
+.semprio:
         moveq   #0,d0
         move.b  d6,d0
         lsl.w   #2,d0
@@ -437,7 +444,8 @@ PoeXMen:
         move.l  ($9E,a0),($5C,a4)       ; PlaceAtSafePos roda na passada do objeto
         bra.s   .hud
 .troca: addq.w  #1,(XP_TROCAS).w
-.hud:   bsr     LiberaTroca
+.hud:   bsr     PoePrioridade
+        bsr     LiberaTroca
         bsr.s   AcordaCamera
         moveq   #1,d0
         lsl.b   d7,d0
@@ -503,6 +511,32 @@ AcordaCamera:
         move.l  a4,($24,a0)
         move.b  #1,(J_CAMSNAP).w
 .fim:   movem.l (sp)+,a0-a1
+        rts
+
+; Prioridade do sprite do jogador a4 = bit 31 de d4, ligada ou desligada, no objeto e na ordem da lista de
+; desenho. Sem isto quem entrava sumia atrás do cenário nas fases que põem o jogador na frente do plano A
+; (bug da v0.16: SentinelsA1, BaniMazaA2, SpaceB1, SpaceA1, CloneA1, CloneA5 e o fim da AvalonB2).
+PoePrioridade:
+        movem.l d0-d2/a0-a1,-(sp)
+        bclr    #2,($2E,a4)
+        moveq   #0,d2
+        tst.l   d4
+        bpl.s   .atras
+        bset    #2,($2E,a4)
+        moveq   #1,d2
+.atras: moveq   #8,d0                   ; como o XPlayer_Move quando a camada muda
+        and.w   (6,a4),d0
+        move.l  d0,-(sp)
+        moveq   #0,d0
+        move.b  ($42,a4),d0
+        move.l  d0,-(sp)
+        move.l  d2,-(sp)
+        move.w  ($88,a4),d0             ; nó da lista (-1 = fora dela: a rotina ignora)
+        ext.l   d0
+        move.l  d0,-(sp)
+        jsr     ($200+JT_DRAWPRIO).l
+        lea     ($10,sp),sp
+        movem.l (sp)+,d0-d2/a0-a1
         rts
 
 ClassesXMen:                            ; descritor de classe por índice (long em $200 + jt + 2)

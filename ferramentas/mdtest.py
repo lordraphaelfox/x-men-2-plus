@@ -30,8 +30,10 @@ emulador, que escolhe pelo header da ROM ($190: "J" = 3, "J6" = 6).
 from __future__ import annotations
 
 import argparse
+import atexit
 import ctypes as C
 import os
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -133,6 +135,9 @@ class MD:
         self._fmt = 2  # RGB565 até o núcleo dizer outra coisa
         self._video = None  # (bytes, w, h, pitch)
         self._tmp = tempfile.mkdtemp(prefix="mdtest_")
+        # A pasta leva uma cópia da ROM: sem apagar, os testes deixaram 140 GB no %TEMP%
+        # (dez/2026). close() apaga; o atexit cobre quem sai sem chamar close().
+        atexit.register(shutil.rmtree, self._tmp, True)
         self._dir = self._tmp.encode()
 
         self.lib = C.CDLL(str(nucleo))
@@ -391,6 +396,7 @@ class MD:
         self.lib.retro_unload_game()
         self.lib.retro_deinit()
         _instancia = None
+        shutil.rmtree(self._tmp, ignore_errors=True)
 
 
 # ----------------------------------------------------------------- CLI

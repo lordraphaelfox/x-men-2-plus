@@ -49,6 +49,10 @@ cost a real failure; the details about the game are in [NOTES.en.md](../projetos
 - **A freeze detector watches the main loop, not just VBlank.** The CPU can go off the rails while the interrupt keeps counting frames. Use something only the main loop updates.
 - **A crash you can't reproduce needs a diagnostic screen.** Games with empty exception vectors ($FFFFFFFF) stop without a trace; stubs in the free vectors showing vector, PC,
   registers and stack turn a player's report into a photo of the guilty instruction. Keep vectors that hold code, and the sum compensation.
+- **A "stop" that's the same at every speed can be a crash, not a wait.** In Landstalker, 496 frames without a loop turn
+  looked like a cutscene; it was an exception the game only writes to RAM. Every meter checks for the exception before classifying.
+- **A disassembly that reassembles byte for byte doesn't vouch for the expanded variant.** The 4 MB one of Landstalker had SRAM write-protected
+  and tables at odd addresses. Prove saving and room changes before building on top of it.
 - **Doubt the tool when an obvious path doesn't happen.** In `mdtrace`, two events for the same button in `--input` used to erase each other (fixed).
 
 ## Working with the person who asks for the mod
@@ -503,3 +507,61 @@ The mod moved the starting point of the map drawing close to the scroll. The ori
 no effect, because the routine limited the drawing to the map. With the starting point already outside the map, that limit went
 negative, the `dbra` wrapped and the screen froze for almost a minute. Before writing to the game's state, find out what range the next
 routine assumes and clamp the value to it. And measure the original before deciding that the odd value comes from the mod: here the garbage was in both.
+
+## New code in the middle of the loop changes leftover registers (Landstalker, 2026-12-16)
+
+With the second player on the field, the teleport froze: the effect routine did `move.w d0,d1` and indexed a table with `d1.l`. The
+original worked because the top of `d1` happened to be zero. A hook in the main loop must preserve every register, even the ones the game
+"doesn't use" afterwards. To find the spot, put `bra *` (`60FE`) on one label at a time in a copy of the ROM, load the same
+savestate and see which ones are reached before the exception.
+
+## Comparing original and mod frame by frame means taming the RNG (Landstalker, 2026-12-16)
+
+The RNG added a whole register left over from the code the V-int interrupted, and 67 of 162 rooms "changed" with no defect at all. Cancel
+that sum in both copies and rewrite the seed every frame. Then the comparison is exact and shows what's real: here, a camera
+that stopped 2 px behind when a cutscene held the loop, and a map corner that lost a strip.
+
+## Second player: the first player's routine with another base register, and the globals swapped (Landstalker, 2026-12-16)
+
+Moving the player routines to `a5` and swapping the few globals around the step gives identical physics without duplicating code. The test that proves it:
+both in the same place, with the same inputs, must walk glued together (397 rooms, 85 thousand steps, no difference).
+
+## "Free" RAM is proven over the whole game, intro and ending included (Landstalker, 2026-12-16)
+
+The sentinel passed in 270 rooms, and still the intro room and the scene after the final boss filled the range with a fixed value, through a loop that
+starts in a buffer 4 KB earlier. A symbol search doesn't show that. Look for fill loops and work out where each one ends.
+
+## Reading the controller yourself: mask interrupts (Landstalker, 2026-12-16)
+
+If the V-int also reads the controller, it can change TH between your write and your read, and a held button shows up as released now and then.
+
+## Replacing a slow routine with a fast one: two ROMs in lockstep, not review (Landstalker, 2026-12-16)
+
+Keep the old one in the sources behind a switch, build both ROMs and compare the whole RAM and the picture every frame, over hundreds of rooms. It found
+a DMA command with its words swapped and a clobbered register that no gameplay test would catch. A difference that goes away when you change CPU Speed is
+a one-frame offset, not a defect: repeat the room at another speed before investigating. An "each against all" loop does better
+unrolled (one stretch per entity, entering in the middle according to the count): from ~75 to ~30 cycles per pair.
+
+## Smooth camera in an isometric game: filter on screen, not on the map (Landstalker, 2026-12-16)
+
+Smoothing the map's A and B axes and rounding each one makes the screen shake 1 px sideways when walking straight. Filter the screen's x and y, with a fraction, and
+only then go back to A and B. A camera on an odd pixel breaks game code that assumes an even position (here, the redraw when coming back from the menu).
+
+## MAME with the mdtest interface: `ferramentas/mdmame.py` (Landstalker, 2026-12-16)
+
+Test scripts run on it almost unchanged (`run`, `r8`, `w16`, `vram`), with two 6-button controllers and SRAM ready; no savestate. Use it to
+check what Genesis Plus GX forgives: controller reads and VDP data outside VBlank.
+
+## Ledge tolerance without more reach (Landstalker, 2026-12-16)
+
+Accepting the jump a few frames after the edge makes the character land farther, which opens shortcuts on the map. Start the late jump at the step
+where it would already be and recover the missing height bit by bit, until it joins the curve of the jump taken at the edge: the measured gain was zero. Arm the window only
+on the character's own step; that way trapdoors, pushes and vanishing platforms stay out without a list of exceptions. Put the windows in bytes in the ROM:
+zeroed in a copy, they give the reference for the "same as the original" test.
+
+## Checking text: read the box from VRAM and compare it with the font (Landstalker, 2026-12-17)
+
+Calling the game's text routine with each message and comparing the box's pixels with the font drawn in Python takes 1 minute for 98
+messages and proves what the width math only assumes. It found two defects nobody was looking for: the last letter that sped-up text didn't
+show when the message ends without a prompt, and a line from the original cut mid-word because of the speaker's name.
+For sprites, a "defect" only counts with proof in another frame of the same sprite: of 124 frames with a 1-pixel hole, only 4 passed.

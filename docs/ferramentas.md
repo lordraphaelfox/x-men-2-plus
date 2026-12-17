@@ -50,6 +50,7 @@ precisar de trace fino de VDP/Z80.
 | `mdghidra.py` | Ghidra sem janela: importar, semear com cobertura, xrefs, descompilar, renomear, exportar símbolos; modo servidor (~0,4 s por consulta). |
 | `mdtrace.py --cobertura` | PCs executados de verdade (MAME), para o Ghidra achar o código que só se alcança por tabela de salto. |
 | `mdpatch.py` + `asm/md.inc` | Monta `patch/main.asm` com o asl e aplica sobre a ROM: hooks, remendos, código novo em espaço livre ou expansão, checksum, BPS, testes. |
+| `mdmame.py` | O MAME com a interface do `mdtest` (run, r8, w16, vram), dois controles de 6 botões, SRAM; sem savestate. Para conferir num segundo emulador. |
 | `mdis.py` | Disassembly rápida de um trecho (unidasm do MAME), para conferir limites de instrução antes de um hook. |
 
 Alternativa avaliada: o **GhidraMCP** (LaurieWired) expõe o Ghidra como

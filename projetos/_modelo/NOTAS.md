@@ -29,6 +29,16 @@
 - Formato (cru 4bpp / Nemesis / Kosinski / próprio):
 - Paletas:
 
+## Widescreen e velocidade (guia: `docs/widescreen-e-otimizacao.md`)
+
+- Contador do laço principal:
+- Espera do VBlank (rotina; bit do status ou flag da V-int):
+- Câmera X/Y e limites:
+- Streamer do mapa (tipo, distância desenhada):
+- Lista de sprites (RAM, VRAM, quem envia):
+- Constantes de largura achadas:
+- Original a 100/400/500% (base de comparação):
+
 ## Espaço livre na ROM
 
 ## Diário

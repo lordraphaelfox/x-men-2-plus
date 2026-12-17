@@ -4,6 +4,7 @@
 ; Mapa do jogo: projetos/x-men-2/NOTAS.md (nomes da xmen2disasm, MIT, crabsmack).
 
         include "simbolos.inc"          ; nomes dados no Ghidra (mdghidra.py <jogo> simbolos)
+        include "nucleo.inc"            ; ferramentas/asm: SondaWide, MargemWide, EsperaVBlank
 
 ; ---------------------------------------------------------------------------
 ; Configuração (escolhas de ritmo)
@@ -120,18 +121,9 @@ PassoFim:
 ; não está mascarada, espera ela rodar (g_FrameUpdated, que esta rotina zera e o
 ; VDP_FrameUpdate liga), ou o VBlank acabar (segurança).
 ;
-; Espera dormindo (15/12/2026): o laço que lê o status da VDP até o VBlank gasta no emulador tanto quanto código útil
-; (dormir corta 29-44% do tempo de emulação a 500%). Durante a tela, a CPU dorme com STOP até uma interrupção.
-; Só dorme com tudo no lugar: gancho da V-int = VDP_FrameUpdate, V-int ligada no registrador 1, máscara 0 e fora do
-; VBlank. Dorme com a máscara em 7 até o STOP, que a solta: V-int pendente acorda na hora, não se perde. Acordou sem o
-; trabalho da V-int (H-int, savestate): confere tudo de novo; no VBlank, cai na espera antiga.
-; DORME_NOPS: com overclock o Genesis Plus GX ainda executa algumas instruções depois do STOP (a conta de ciclos do
-; opcode supõe 100%). Se uma delas mascarar a V-int ("move #$2700,sr"), a CPU nunca mais acorda: foi o que travou o
-; protótipo. Aqui a que vem depois abre a máscara, então nem sem os nops trava (medido a 300 e 500%); eles são margem.
-DORME_NOPS      equ     16
-        ifndef DORME
-DORME           equ     1               ; 0 = só a espera antiga, nos mesmos endereços (teste_espera.py monta com -D DORME=0)
-        endif
+; Espera dormindo (15/12/2026): durante a tela a CPU dorme com STOP até uma interrupção. O código é a macro EsperaVBlank
+; (ferramentas/asm/nucleo.inc, onde estão as condições e as armadilhas do STOP); -D DORME=0 monta só a espera antiga, nos
+; mesmos endereços (teste_espera.py).
 VBLANK_GANCHO_JOGO equ  $200+$511A      ; lea $511A(a5): VDP_FrameUpdate pela tabela de saltos
 
         hookjmp VDP_WaitVBlank, NovoWaitVBlank, 8
@@ -140,56 +132,9 @@ NovoWaitVBlank:
         ifndef SEM_WIDE
         jsr     EspelhoFaixas           ; wide.asm: espelho das faixas nas telas fixas (só no Wide)
         endif
-        clr.b   (-$3A0C,a5)             ; g_FrameUpdated
-        moveq   #$40,d0
-        and.w   (-$1D48,a5),d0          ; g_VdpReg1: tela ligada?
-        beq.w   .fim
-.saiVB: move.w  ($C00004).l,d0          ; espera sair do VBlank (como o original)
-        btst    #3,d0
-        bne.s   .saiVB
-        btst    #5,(-$1D47,a5)          ; g_VdpReg1 (byte baixo): V-int ligada?
-        if      DORME
-        beq.s   .entraVB
-        else
-        bra.s   .entraVB
-        endif
-        move.w  sr,d0
-        andi.w  #$0700,d0
-        bne.s   .entraVB
-.dorme: cmpi.l  #VBLANK_GANCHO_JOGO,(-$3A14,a5) ; g_VBlankHook é o VDP_FrameUpdate?
-        bne.s   .entraVB
-        move.w  #$2700,sr
-        clr.b   (-$3A0C,a5)
-        move.w  ($C00004).l,d0
-        btst    #3,d0
-        bne.s   .acorda                 ; o VBlank começou: não dorme
-        stop    #$2000
-        rept    DORME_NOPS
-        nop
-        endm
-.acorda:
-        move.w  #$2000,sr
-        tst.b   (-$3A0C,a5)             ; a V-int fez o trabalho do quadro?
-        bne.s   .fim
-        move.w  ($C00004).l,d0
-        btst    #3,d0
-        beq.s   .dorme                  ; outra interrupção no meio da tela: dorme de novo
-.entraVB:
-        move.w  ($C00004).l,d0          ; espera entrar no próximo
-        btst    #3,d0
-        beq.s   .entraVB
-        cmpi.l  #VBLANK_GANCHO_JOGO,(-$3A14,a5) ; g_VBlankHook é o VDP_FrameUpdate?
-        bne.s   .fim
-        move.w  sr,d0
-        andi.w  #$0700,d0
-        cmpi.w  #$0500,d0               ; V-int (nível 6) mascarada: não espera
-        bhi.s   .fim
-.vint:  tst.b   (-$3A0C,a5)             ; a V-int já fez o trabalho do quadro?
-        bne.s   .fim
-        move.w  ($C00004).l,d0
-        btst    #3,d0
-        bne.s   .vint                   ; ainda no VBlank: continua esperando
-.fim:   rts
+                                        ; g_FrameUpdated, g_VdpReg1 (word e byte baixo), g_VBlankHook
+        EsperaVBlank (-$3A0C,a5),(-$1D48,a5),(-$1D47,a5),(-$3A14,a5),VBLANK_GANCHO_JOGO
+        rts
         fimnovo
 
 ; ---------------------------------------------------------------------------

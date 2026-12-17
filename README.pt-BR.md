@@ -2,7 +2,7 @@
 
 [English](README.md) | **Português**
 
-Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.16 beta.
+Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.17 beta.
 
 ![O raio do Cyclops atravessando a imagem de 400 pixels](imagens/tela-larga.png)
 
@@ -12,7 +12,7 @@ O arquivo tem 19 KB e guarda só as mudanças. Para jogar, você precisa da sua 
 
 Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), do [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) e do [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
-- [O que há de novo na 0.16](#o-que-há-de-novo-na-016)
+- [O que há de novo na 0.17](#o-que-há-de-novo-na-017)
 - [O que o mod muda](#o-que-o-mod-muda)
 - [Como aplicar o mod](#como-aplicar-o-mod)
 - [Como jogar](#como-jogar)
@@ -22,11 +22,12 @@ Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordr
 - [Como montar o mod a partir do código](#como-montar-o-mod-a-partir-do-código)
 - [Créditos e licença](#créditos-e-licença)
 
-## O que há de novo na 0.16
+## O que há de novo na 0.17
 
 Se você tem a versão 0.14, foi isto que mudou de lá para cá.
 
 - **A última fase não trava mais a tela com dois jogadores.** Na 0.14 a imagem podia parar de 8 segundos a um minuto na entrada, conforme a velocidade de CPU. A culpa era do mod.
+- **O X-Men que entra não some mais atrás do cenário.** Depois de uma troca, de uma morte ou da entrada do jogador 2, o novo podia andar por trás de paredes e máquinas até o fim da fase, em sete delas. A troca perdia uma marca que a fase dá ao jogador.
 - **O Magneto voa com o C.** Pule, aperte C de novo no ar e segure.
 - **A bola de energia do Magneto atravessa a tela.** Ela anda enquanto você segura o A e explode quando você solta, ou na borda da imagem. Agora também sai no ar.
 - **O widescreen liga sempre.** Com o Frameskip do núcleo em auto, o jogo podia começar em 4:3 e com lixo nas laterais.
@@ -90,7 +91,7 @@ Você vai juntar dois arquivos: a sua ROM e o `.bps` deste repositório. A ROM t
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-O resultado tem 2.162.688 bytes, CRC32 `3E6F3417` e MD5 `8079dc485a17254cf838c4a924bef5bd`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
+O resultado tem 2.162.688 bytes, CRC32 `FA542F26` e MD5 `04e1d978f89e8b29d2301272d2fbe335`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
 
 ### No navegador
 
@@ -157,8 +158,8 @@ O Claude escreveu o código, pelo Claude Code. Eu decidi como o jogo devia ser, 
 |---|---|
 | Tempo até a versão 0.14 | 2 dias, 14 e 15 de dezembro de 2026 |
 | Conversas com o Claude até a 0.14 | 12, contando a que publicou |
-| Código do mod | 5.630 linhas de assembly, fora o que os scripts geram |
-| Testes automáticos | 23 |
+| Código do mod | 5.756 linhas de assembly, fora o que os scripts geram |
+| Testes automáticos | 24 |
 
 ### 1. Alguém já tinha mapeado o jogo
 
