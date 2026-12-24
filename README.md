@@ -8,6 +8,8 @@ A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men 
 
 **[Download the mod (x-men-2-plus.bps)](../../raw/main/patches/x-men-2-plus.bps)**
 
+**The mod was made for the Genesis Plus GX Wide core in RetroArch, with CPU Speed at 500%.** That's the setup to use. [How to play](#how-to-play) shows where to set it.
+
 The file is 19 KB and holds only the changes. To play, you need your own X-Men 2: Clone Wars ROM.
 
 This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) and [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
@@ -124,9 +126,9 @@ I play on [RetroArch](https://www.retroarch.com/) with the **Genesis Plus GX Wid
 
 1. In RetroArch, go to **Online Updater > Core Downloader** and get Genesis Plus GX Wide.
 2. Open the ROM with that core.
-3. In the core options, set **CPU Speed** to 400%.
+3. In the core options, set **CPU Speed** to **500%**.
 
-At 100% the game runs, but it can slow down in the heavier stages. The original does that too. At 400% the tests hold 60 updates a second, except for short dips in one stage of the clone factory. At 500% it also runs without crashing.
+At 500% and at 400%, the tests hold 60 updates a second in all 23 stages, with one or two players. The one exception is a dip of about a second in a stage of the clone factory. At 100% the game runs, but it can slow down in the heavier stages. The original does that too.
 
 | Button | What it does |
 |---|---|
