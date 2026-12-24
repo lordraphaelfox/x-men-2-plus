@@ -486,12 +486,28 @@ escalada, câmeras de roteiro, SavageA4 $0B632E, SpaceA1 $10B7A0 e o chefe da Cl
   inicia movimento). A mira fica em `CAM_FICA` $FFFF36 (2 bytes) enquanto a direção estiver presa, sem tolerância;
   soltar, trocar de direção, andar ou pular a desfaz. `CAM_FICAR` $FFFF38 (2 bytes): 1 = mira feita no ar. Investida do
   Wolverine: estados $19767C e $004ECA no ar contam como ataque parado.
+- **Magneto, voo e queda com baixo (v0.18):** `CAM_MAG` $FFFF3E (byte por jogador; a RAM $FFFF00-$FFFF7F do mod está toda
+  em uso agora): bits 0-3 quadros com A ou B seguro (até `MAG_ESPERA` 6), bit 4 = caindo com baixo neste quadro, bit 5 = no
+  anterior, bit 6/7 = voo guardado para baixo/cima. Em `CamJogador`, `.outros` (só o Magneto, personagem 6): A ou B por 6
+  quadros e uma direção = mira (`.mirando`, a mesma dos outros); no chão, baixo vai para o agachado. Voando = no ar com
+  objeto +$E0 (`MAG_ARMADO`) diferente de 0: a última direção vertical do direcional, sem A nem B, fica guardada
+  (só lados = neutra) e vale como mira até ele pousar ou soltar o C; não grava `CAM_FICA` (não fica depois do pouso).
+  Em `.poemira`, sem mira, qualquer X-Man no ar, caindo (vy > 0), com baixo seguro, fora de escalada, da queda lenta de
+  roteiro $1F2572 e da investida do Wolverine ($19767C/$004ECA) ganha mira 1. Na mira para baixo com o bit 4, o pé fica
+  na linha `QUEDA_PE` 96 em vez de `VISTA_PE_MIN` 64 (caindo, o herói tem ~88 px: 64 cortava a cabeça). Em queda longa
+  (1P, `CAM_CAI` > `QUEDA_CURTA`) vale a da queda longa, que mostra mais. Pouso com baixo seguro depois do bit 5 emenda no
+  olhar para baixo, como depois da queda longa. Em 2P tudo isso é mira (`CAM_MIRA`), com os limites do parceiro.
+- **Agachado espera 1 s (v0.18):** `CAM_SEG` (byte por jogador em $FFFF2C) agora satura em `LOOK_ESPERA` 30 para cima e
+  `LOOK_ESPERA_B` 60 para baixo, conforme `CAM_SEGD`; `.olhar` e `.conta` em `CamJogador` usam o limite da direção. Em
+  `.ataque`, contagem abaixo do limite da direção é zerada: para baixo, golpe ou poder recomeça o segundo; para cima é o
+  mesmo de antes (30), sem mudança desde a v0.13. Pousar de queda longa com baixo preso grava 60 (emenda direto, como na v0.13). Em 2P cada um tem a sua
+  contagem: o golpe de um não zera a do outro.
 - **Queda longa (v0.13):** `CAM_CAI` $FFFF3A (2 bytes) conta os quadros com vy >= `QUEDA_VY` $300 (o voo do Magneto desce a
   $280 e fica fora; a queda lenta de roteiro, estado $1F2572 da CloneA2 e da AvalonA2, também). Passou de `QUEDA_CURTA`,
   o look-ahead vai até o pé na linha `QUEDA_PE`. A queda chega a 16 px/quadro (vy $1000), o mesmo teto da câmera, e
   a suavização atrasa 10/6 de vy: `CAM_AVANCA` $FFFF3C (word, px) soma esse atraso ao alvo e o teto sobe para
   `QUEDA_VMAX`. Altura dos X-Men caindo, do pé ao cabelo: até 88 px (`VISTA_PE_MIN` 64 cortaria a cabeça). O HUD fica
-  embaixo. Pousar com baixo preso entra direto no olhar para baixo. RAM livre agora: $FFFF3E-$FFFF3F.
+  embaixo. Pousar com baixo preso entra direto no olhar para baixo. RAM livre agora: $FFFF3E-$FFFF3F (na v0.18, `CAM_MAG`).
 - **Trava da arena soltando:** no mesmo quadro o jogo atualiza a câmera 2 vezes (AvalonA4: 1 + 16 = 17 px). O
   `teste_wide` aceita até 2 px a mais só nesse quadro.
 - **O que fica atrás do herói sai da área ativa mais cedo:** ele fica a 96 px da borda de trás também parado (no
@@ -511,6 +527,11 @@ Agora cada faixa mostra as 5 colunas da borda da imagem 4:3 espelhadas, como ped
   AvalonA2); 0 = fase (nada muda). A AvalonA3 (15) ficou de fora: tem 384 px, então no Wide as faixas mostram
   32 px de fase de verdade e só 8 px dando a volta; espelhar trocava parede real por espelho (o `fase_15_1`
   do `teste_wide` acusou 3392 células). Os 8 px ficam. Só no Wide (`WS_WIDE`).
+- **Tipo 3 (v0.19): FinalText (44) e créditos (45) com faixas pretas.** O espelho repetia o texto do fim nas faixas
+  ("IW", "ONA"; visto em teste). `PegaSeg` dá 5 células do tile `FX_VAZIO` ($7A1, VRAM `$F420`) em
+  vez de ler a borda; o tile é regravado zerado em cada chamada. Medido na $B78E nas duas telas: o tile 0 **não** é
+  vazio (lixo: $4178..., $86C0...), `$F400-$F7FF` todo zero (rolagem de tela inteira, reg $0B = 0; só $F400-$F403
+  em uso), cor de fundo reg 7 = 0 e CRAM 0 = $000 (preto). Com tile 0 a faixa ficava cinza/verde.
 - Medido (14/12): todas essas telas usam rolagem de tela inteira, planos A $E000 e B $0000, 64x32; rolagem 0 nas
   telas fixas e 0 na AvalonA2 (espelho exato). Num teste com a AvalonA3 espelhada, andando, o
   espelho fica um passo atrás por 1-2 quadros quando a câmera cruza uma coluna (o streamer reescreve a coluna).
@@ -612,7 +633,7 @@ título quando o boot cai no logo (mod) e direto quando cai na Sibéria (origina
 | FFFE98 | 2 bytes | `XP_PARADO` (P1, P2): quadros parado no chão, até 30 = troca liberada |
 | FFFE9A | 2 bytes | `XP_ENTRA`: diferente de 0 = acabou de entrar ou trocar e ainda não agiu nem pousou |
 | FFFE9C | 2 words | `XP_VIDAANT`: vida na passada anterior (caiu = tomou dano) |
-| FFFEA0 | 2 bytes | quadros com START seguro (3 botões; $FF = já abriu) |
+| FFFEA0 | 2 bytes | pedido de troca guardado, v0.18 (6 botões: 1 = Z seguro desde um aperto; 3 botões: 1-19 quadros com START seguro, 20 = pedido, $FF = já abriu) |
 | FFFEA2 | byte | bit 0/1: P1/P2 morreu e tem de escolher |
 | FFFEA3 | byte | 1 = morreram todos, recomeçar a cena |
 | FFFEA4 | byte | `XP_JUNTO` bit 0/1: P1/P2 pediu a troca com a fileira do outro aberta e ainda segura |
@@ -648,6 +669,22 @@ Tudo em `patch/troca.asm`:
   escolhida em `DesenhaFileira` por `XP_QUEM`. Cabe entre o HUD do P1 e o PRESS START em 4:3 e 16:9.
 - Nos testes: baixar a vida pela RAM conta como dano (zera o contador), e matar sem pôr +$6A = 40000 deixa um inimigo
   recomeçar a morte.
+
+### Buffer da troca (v0.18, 18/12/2026, build $6CB2, base $92C6)
+Só o `EntradaMod` mudou (`patch/troca.asm`):
+- `XP_SEGURA` ($FFFEA0, um byte por jogador) passou a guardar o pedido. **6 botões:** o aperto do Z põe 1; enquanto o Z
+  segue seguro, cada passada chama o `PodeTrocar` e abre a fileira (modo 1, soltar o Z confirma) no quadro em que a troca
+  libera. Soltar zera. **3 botões:** conta os quadros de START como antes; em 20 (`SEGURAR_START`) o valor fica parado e
+  vira pedido, conferido a cada passada; ao abrir vira $FF. START solto com 1-19 pausa; com 20 ou $FF, não.
+- O pedido some: ao soltar; na pausa (`.pausa` zera os dois jogadores e o `XP_JUNTO`, inclusive no menu da pausa 2P);
+  quando o jogador sai de campo ou morre (`EmJogo` falso, ou o controle 2 inválido); no começo de cada cena (o mesmo trecho
+  com g_LevelFrame <= 2 que libera a troca). Um Z que já estava seguro nessas horas não pede: precisa de um aperto novo.
+- 2P: o `XP_JUNTO` de quem segurou durante a fileira do outro vira pedido (`XP_SEGURA` = 1) se o Z ainda está seguro;
+  com 3 botões o `PassaVez` segue começando a contagem do START ao fechar. Quem já tinha pedido antes da fileira do outro
+  abrir continua com ele, se não soltar. Liberados na mesma passada, o P1 abre primeiro e o P2 logo depois (passada seguinte).
+- A troca abre na mesma passada em que libera: o `ContaParado` roda antes do laço dos jogadores.
+- Sem sinal na tela nem som. Andar com o Wolverine deixa ~40 quadros de freada (estados $1F0A94/$1F31F0, fora do
+  `Parado`) antes de contar: com o Z seguro desde a corrida a fileira abre ~70 quadros depois de soltar a direção.
 
 ### Profundidade de quem entra (bug da v0.16, corrigido em 16/12/2026, build $92C6)
 Na v0.16 quem entrava pela troca às vezes aparecia atrás do cenário. É camada, não posição.
@@ -1123,7 +1160,7 @@ do 1P), `teste_overclock_tela.py` (mesma RAM e tela a 300/400/500% nos dois núc
 `teste_ajustes.py` e `teste_clone.py` (passo 2: medem original e mod, original num segundo processo),
 `teste_poderes.py` (passo 3, idem), `teste_wide.py` (passo 4: detecção, 23 fases e chefes no núcleo Wide,
 câmera, espelho das faixas pela VRAM (`espelho_*`) e framerate do título (`titulo_fps`); `WIDE_CASOS=fase_2,chefe` roda só esses, `WIDE_NORMAL=1 ... --caso` mede no núcleo normal),
-`teste_troca.py` (passo 5: 6 botões, 3 botões e Wide; v0.14: `regras`, `elevador`, `queda`, `agarrado`, `dois`, `regras3`, nos 2 núcleos; cada modo num processo), `teste_sorteio.py` (sorteio da
+`teste_troca.py` (passo 5: 6 botões, 3 botões e Wide; v0.14: `regras`, `elevador`, `queda`, `agarrado`, `dois`, `regras3`; v0.18: `buffer` (6 botões) e `buffer3` (3 botões); nos 2 núcleos; cada modo num processo), `teste_sorteio.py` (sorteio da
 Sibéria: 10 boots seguidos com a mesma SRAM, cada um num processo, nos dois núcleos), `teste_save.py` (passo 6:
 gravar, recarregar e continuar, jogo novo por cima; 6 botões, 3 botões e Wide), `teste_movimento.py` (passo 7:
 coyote, buffer, corte do pulo, dash, cancelar ataque, aceleração; 6 e 3 botões nos 2 núcleos e a original),
@@ -1139,6 +1176,7 @@ Ferramentas: `caca_overclock.py` (estado a 100% + entrada pela passada, compara 
 Speeds; `tudo` varre as 23 fases), `cenas_overclock.py` (duração das cenas fora da fase por CPU Speed).
 
 ## Diário
+- 2026-12-18: buffer da troca para a v0.18, build $6CB2 (seção "Buffer da troca").
 - 2026-12-16: $92C6 (base v0.16): quem entra em campo fica na mesma profundidade de quem estava ("Profundidade de quem entra").
 - 2026-12-16: v0.16 ($70AB): a CloneA5 em 2P não para mais a tela (seção "CloneA5 em 2P").
 - 2026-12-15: v0.15 ($F871): voo do Magneto no segundo C e bola até a borda, vista larga ligando sempre, espera do VBlank com `STOP`.

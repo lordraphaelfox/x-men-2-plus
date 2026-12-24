@@ -29,7 +29,9 @@ XP_NMORTES      equ     $FFFE97         ; byte: mortes desde o último pool chei
 XP_PARADO       equ     $FFFE98         ; 2 bytes (P1, P2): quadros parado no chão (até ESPERA_PARADO = liberado)
 XP_ENTRA        equ     $FFFE9A         ; 2 bytes: 1+ = acabou de entrar ou trocar e ainda não agiu (liberado)
 XP_VIDAANT      equ     $FFFE9C         ; 2 words: vida na passada anterior (menor = tomou dano)
-XP_SEGURA       equ     $FFFEA0         ; 2 bytes: quadros com START seguro (3 botões); $FF = já usado
+XP_SEGURA       equ     $FFFEA0         ; 2 bytes: pedido de troca guardado (buffer, v0.18). 6 botões: 1 = Z seguro desde
+                                        ; um aperto. 3 botões: 1-19 = quadros com START seguro (soltar pausa), 20 =
+                                        ; pedido, $FF = já usado. Some ao soltar, na pausa, na morte e no começo da fase
 XP_PEND         equ     $FFFEA2         ; byte: bit 0/1 = P1/P2 morreu e tem de escolher
 XP_REINICIA     equ     $FFFEA3         ; byte: 1 = morreram todos, recomeçar a fase no fim da cena
 XP_JUNTO        equ     $FFFEA4         ; byte: bit 0/1 = P1/P2 pediu a troca com a fileira do outro aberta
@@ -1058,6 +1060,8 @@ EntradaMod:
 .fase:  bsr     ObjJogador
         bsr     LiberaTroca
         dbf     d7,.fase
+        clr.w   (XP_SEGURA).w           ; o pedido não passa de uma cena para outra
+        clr.b   (XP_JUNTO).w
 .andando:
         tst.w   (J_CENA).w              ; Sibéria ligada sem ninguém no controle: como o original
         bne.s   .ligado
@@ -1110,32 +1114,44 @@ EntradaMod:
 .jogadores:
         moveq   #0,d7
 .jog:   bsr     ObjJogador
+        lea     (XP_SEGURA).w,a2
+        adda.w  d7,a2
         bsr     EmJogo
-        beq     .jprox
+        beq.s   .fora
         tst.b   d7
         beq.s   .valido
         bsr     PadValido
-        beq     .jprox
+        bne.s   .valido
+.fora:  clr.b   (a2)                    ; morreu ou saiu: o pedido some
+        bclr    d7,(XP_JUNTO).w
+        bra     .jprox
 .valido:
         bsr     LePad
-        lea     (XP_SEGURA).w,a2
-        adda.w  d7,a2
         move.w  d7,d0
         add.w   d0,d0
         lea     (J_RAW).w,a0
         btst    #6,(a0,d0.w)            ; $4000: controle de 6 botões
         beq.s   .tres
-        ; 6 botões: START pausa na hora; Z abre a fileira (soltar confirma)
+        ; 6 botões: START pausa na hora; Z apertado guarda o pedido, que abre a fileira (soltar confirma) assim que
+        ; a troca liberar, enquanto o Z continuar seguro
         btst    #7,d5
         bne     .pausa
+        btst    #8,d4
+        bne.s   .zseg
+        clr.b   (a2)                    ; soltou: cancela
         bclr    d7,(XP_JUNTO).w
-        beq.s   .novo
-        btst    #8,d4                   ; pediu com a fileira do outro aberta e ainda segura
-        bne.s   .quer
-.novo:  btst    #8,d5
+        bra     .jprox
+.zseg:  bclr    d7,(XP_JUNTO).w         ; pediu com a fileira do outro aberta e ainda segura
+        bne.s   .guarda
+        btst    #8,d5
+        beq.s   .quer
+.guarda:
+        move.b  #1,(a2)
+.quer:  tst.b   (a2)
         beq     .jprox
-.quer:  bsr     PodeTrocar
+        bsr     PodeTrocar
         beq     .jprox
+        clr.b   (a2)
         moveq   #1,d6
         bra.s   .abre
 .tres:  ; 3 botões: START segurado abre a fileira; toque curto pausa ao soltar
@@ -1149,13 +1165,15 @@ EntradaMod:
         beq     .jprox
         cmpi.b  #$FF,d0
         beq     .jprox
+        cmpi.b  #SEGURAR_START,d0
+        bhs.s   .pede                   ; pedido guardado: espera a troca liberar
         addq.b  #1,d0
         move.b  d0,(a2)
         cmpi.b  #SEGURAR_START,d0
         blo     .jprox
-        st      (a2)
-        bsr     PodeTrocar
+.pede:  bsr     PodeTrocar
         beq     .jprox
+        st      (a2)
         moveq   #0,d6
 .abre:  bsr     AbreFileira
         tst.b   d6
@@ -1169,13 +1187,15 @@ EntradaMod:
         clr.b   (a2)
         tst.b   d0
         beq.s   .jprox
-        cmpi.b  #$FF,d0
-        bne.s   .pausa
+        cmpi.b  #SEGURAR_START,d0       ; toque curto pausa; pedido guardado ou já usado não
+        blo.s   .pausa
 .jprox: addq.b  #1,d7
         cmpi.b  #2,d7
         blt     .jog
         bra.s   .fim
-.pausa: cmpi.b  #$FF,(J_CHAR+1).w       ; 2P: menu CONTINUE / REMOVE 2P; 1P: a pausa do jogo
+.pausa: clr.w   (XP_SEGURA).w           ; o pedido não sobrevive à pausa
+        clr.b   (XP_JUNTO).w
+        cmpi.b  #$FF,(J_CHAR+1).w       ; 2P: menu CONTINUE / REMOVE 2P; 1P: a pausa do jogo
         beq.s   .pausa1
         bsr     MenuPausa2P
         bra.s   .fim

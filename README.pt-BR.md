@@ -2,7 +2,7 @@
 
 [English](README.md) | **Português**
 
-Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.17 beta.
+Um mod de X-Men 2: Clone Wars para Mega Drive. Dá para trocar de X-Men no meio da fase, a imagem é widescreen, o jogo salva e os personagens se movem mais rápido. Versão 0.19 beta.
 
 ![O raio do Cyclops atravessando a imagem de 400 pixels](imagens/tela-larga.png)
 
@@ -12,7 +12,7 @@ O arquivo tem 19 KB e guarda só as mudanças. Para jogar, você precisa da sua 
 
 Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), do [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) e do [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
-- [O que há de novo na 0.17](#o-que-há-de-novo-na-017)
+- [O que há de novo na 0.19](#o-que-há-de-novo-na-019)
 - [O que o mod muda](#o-que-o-mod-muda)
 - [Como aplicar o mod](#como-aplicar-o-mod)
 - [Como jogar](#como-jogar)
@@ -22,9 +22,17 @@ Este é o meu quarto mod, depois do [Urban Strike Plus](https://github.com/lordr
 - [Como montar o mod a partir do código](#como-montar-o-mod-a-partir-do-código)
 - [Créditos e licença](#créditos-e-licença)
 
-## O que há de novo na 0.17
+## O que há de novo na 0.19
 
-Se você tem a versão 0.14, foi isto que mudou de lá para cá.
+Isto mudou desde a 0.17.
+
+- **Dá para segurar o botão de troca antes da hora.** Segure enquanto pisca por causa de um golpe, ataca ou está no ar, e os rostos abrem assim que a troca for liberada. Soltar antes cancela.
+- **A câmera espera mais quando você agacha.** Ela leva um segundo para olhar para baixo, e antes levava meio. Cada ataque recomeça a contagem. Agachar para desviar de um tiro não faz mais a imagem pular.
+- **O Magneto mira com a câmera.** Segure A ou B e uma direção, e a câmera olha para lá. Quando ele voa para cima ou para baixo, ela fica olhando até ele mudar de direção ou pousar.
+- **Segure para baixo durante a queda** e a câmera mostra o que tem embaixo, com qualquer X-Men.
+- **Bordas pretas no final e nos créditos.** As laterais do widescreen repetiam pedaços do texto, espelhados.
+
+E isto mudou entre a 0.14 e a 0.17.
 
 - **A última fase não trava mais a tela com dois jogadores.** Na 0.14 a imagem podia parar de 8 segundos a um minuto na entrada, conforme a velocidade de CPU. A culpa era do mod.
 - **O X-Men que entra não some mais atrás do cenário.** Depois de uma troca, de uma morte ou da entrada do jogador 2, o novo podia andar por trás de paredes e máquinas até o fim da fase, em sete delas. A troca perdia uma marca que a fase dá ao jogador.
@@ -33,7 +41,7 @@ Se você tem a versão 0.14, foi isto que mudou de lá para cá.
 - **O widescreen liga sempre.** Com o Frameskip do núcleo em auto, o jogo podia começar em 4:3 e com lixo nas laterais.
 - **Mais leve para o emulador.** Com a CPU em 500%, cada quadro leva de 29 a 44% menos tempo para emular. Medi no meu PC.
 
-Para atualizar, aplique o `.bps` novo na ROM original, e não na da 0.14.
+Para atualizar, aplique o `.bps` novo na ROM original, e não numa que já tenha o mod.
 
 ## O que o mod muda
 
@@ -50,7 +58,7 @@ Para atualizar, aplique o `.bps` novo na ROM original, e não na da 0.14.
 ### Imagem e velocidade
 
 - **Widescreen.** São 400 pixels no núcleo Genesis Plus GX Wide, com inimigos, placar e chefes ajustados. A mesma ROM roda em 4:3 no núcleo comum.
-- **Câmera nova.** Ela mostra mais do lado para onde você está virado. Segure para cima ou para baixo para olhar, e nas quedas longas ela desce na sua frente.
+- **Câmera nova.** Ela mostra mais do lado para onde você está virado. Segure para cima ou para baixo para olhar, no chão ou caindo, e nas quedas longas ela desce na sua frente.
 - **Dois jogadores a 60.** O original atualiza o jogo 30 vezes por segundo com dois jogadores. Aqui são 60, na mesma velocidade de jogo. Quando a CPU não dá conta, ele volta a 30 por um tempo.
 - **Sprites quebrados com overclock, corrigidos.** Acima de 300% de CPU, o original podia mandar para a tela uma lista de sprites pela metade.
 
@@ -91,7 +99,7 @@ Você vai juntar dois arquivos: a sua ROM e o `.bps` deste repositório. A ROM t
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-O resultado tem 2.162.688 bytes, CRC32 `FA542F26` e MD5 `04e1d978f89e8b29d2301272d2fbe335`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
+O resultado tem 2.162.688 bytes, CRC32 `8C8BA9D1` e MD5 `fb536a526f01f74d15a384ebc452fbe0`. Por favor, não peça a ROM nas Issues. Ela não está aqui e não vai estar.
 
 ### No navegador
 
@@ -130,7 +138,7 @@ A 100% o jogo roda, mas pode ficar lento nas fases mais pesadas. O original tamb
 | Segurar A com o Magneto | bola de energia. Soltar faz explodir |
 | START no controle 2 | entra o jogador 2 |
 
-A troca só abre depois de meio segundo no chão sem andar, atacar ou carregar poder, e nunca enquanto você pisca por causa de um golpe. Se apertar cedo, nada acontece. Logo depois de uma troca dá para trocar de novo, desde que você não tenha feito nada.
+A troca só abre depois de meio segundo no chão sem andar, atacar ou carregar poder, e nunca enquanto você pisca por causa de um golpe. Se você segurar o botão antes, os rostos abrem quando a espera acabar. Logo depois de uma troca dá para trocar de novo, desde que você não tenha feito nada.
 
 Com dois jogadores, os rostos do segundo abrem embaixo. Cada X-Men só pode estar com um jogador.
 
@@ -138,7 +146,7 @@ Com dois jogadores, os rostos do segundo abrem embaixo. Cada X-Men só pode esta
 
 ## O que ainda falta e o que pode dar errado
 
-- Eu joguei até a versão 0.14. Pelo que veio depois, até agora só passaram os testes automáticos. O que mais precisa de gente jogando é a partida de dois.
+- O que mudou na 0.18 e na 0.19 foi conferido pelos testes automáticos. O que mais precisa de gente jogando é a partida de dois.
 - Na fuga do complexo das Sentinelas, se o Nightcrawler voltar por teleporte para trás de uma barreira que já fechou, os outros X-Men não passam. A contagem acaba e a fase recomeça.
 - Em cenas cheias, a imagem larga mostra mais sprites, e alguns piscam.
 - O sorteio do X-Men na Sibéria depende do save. Se o seu emulador não guardar o arquivo de save, vai sair sempre o mesmo ao ligar o jogo.
@@ -158,7 +166,7 @@ O Claude escreveu o código, pelo Claude Code. Eu decidi como o jogo devia ser, 
 |---|---|
 | Tempo até a versão 0.14 | 2 dias, 14 e 15 de dezembro de 2026 |
 | Conversas com o Claude até a 0.14 | 12, contando a que publicou |
-| Código do mod | 5.756 linhas de assembly, fora o que os scripts geram |
+| Código do mod | 5.933 linhas de assembly, fora o que os scripts geram |
 | Testes automáticos | 24 |
 
 ### 1. Alguém já tinha mapeado o jogo

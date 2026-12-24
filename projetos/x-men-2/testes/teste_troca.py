@@ -6,6 +6,9 @@ Cada cenário confere uma regra da troca pela RAM (XP_* em $FFFE80, ver NOTAS "T
 - 3 botões: START segurado abre; toque curto ainda pausa.
 - vida de cada X-Men guardada entre trocas e entre jogadores.
 - "Troca sem espera" (8 regras), nos dois núcleos: regras (7 X-Men), elevador, agarrado, dois, regras3, queda.
+- Buffer da troca (v0.18, "Buffer da troca e câmera agachado" item 1), nos dois núcleos: buffer (6 botões) e buffer3
+  (3 botões): segurar guarda o pedido piscando, andando, no ar e atacando; abre quando libera; soltar cancela sem
+  pausar; 2P um de cada vez; o pedido some na pausa, na morte e na troca de cena.
 - 2P entra com START (escolhe, nasce perto do P1); nenhum X-Men nos dois; pausa 2P com REMOVE 2P.
 - morte: quem morreu escolhe, reaparece no ponto seguro; todos mortos: a fase recomeça com o pool cheio.
 - passar de fase restaura o pool e mantém o X-Men, sem tela de seleção; Magneto só com cena >= 18.
@@ -24,7 +27,7 @@ import xm2  # noqa: E402
 
 XP_VIDA, XP_ORDEM = 0xFFFE82, 0xFFFE90
 XP_PARADO, XP_ENTRA = 0xFFFE98, 0xFFFE9A      # bytes (P1, P2)
-XP_PEND, XP_REINICIA = 0xFFFEA2, 0xFFFEA3
+XP_SEGURA, XP_PEND, XP_REINICIA = 0xFFFEA0, 0xFFFEA2, 0xFFFEA3
 XP_ABERTA, XP_CURSOR, XP_QUEM, XP_TROCAS = 0xFFFEA5, 0xFFFEA6, 0xFFFEA7, 0xFFFEA8
 XP_N, XP_LISTA, XP_MENU = 0xFFFEAB, 0xFFFEAC, 0xFFFEB3
 SPR = 0xFFE226
@@ -171,8 +174,8 @@ def modo6():
     conf(md.r32(P1) == xm2.CLASSE_XMEN[alvo], "classe do objeto trocada")
     conf(anda(md) >= 58, "laço anda depois da troca")
 
-    # acabou de andar: não troca antes de 0,5 s parado
-    _, abriu = trocar(md, "Z")
+    # acabou de andar: um toque não troca antes de 0,5 s parado (segurar abriria ao liberar: buffer, modo "buffer")
+    abriu = tenta(md)
     conf(not abriu and md.r8(xm2.P1_CHAR) == alvo, "não troca logo depois de andar")
     esperar_troca(md)
     c1 = md.r8(xm2.P1_CHAR)
@@ -475,17 +478,13 @@ def regras():
         md.run(6, "C")
         md.run(4)
         conf(ar(md) and not tenta(md), f"{nome}: no ar não abre")
-        # item 5: apertou cedo e segurou: nada, nem quando libera
+        # buffer: apertou cedo e segurou: abre sozinho quando libera
         de_novo()
         zera(md)
         md.run(5)
-        t = 0
-        for _ in range(60):
-            md.run(1, "Z")
-            t += md.r8(XP_ABERTA)
-        conf(t == 0 and not pausado(md), f"{nome}: apertou cedo e segurou: nada")
-        md.run(2)
-        conf(tenta(md), f"{nome}: apertando de novo, abre")
+        q = segura_ate_abrir(md, 60, "Z")
+        conf(q is not None and 20 <= q <= 27 and not pausado(md), f"{nome}: apertou cedo e segurou: abre ao liberar ({q})")
+        md.run(4)
         # trocou: troca de novo na hora, sem esperar (item 4)
         de_novo()
         md.run(2, "Z")
@@ -763,6 +762,273 @@ def regras3():
     conf(md.r8(XP_ABERTA) == 0, "3 botões: o P2 soltou com a fileira do P1 aberta: nem troca nem pausa")
 
 
+LIB = {}
+
+
+def segura_ate_abrir(md, quadros, *botoes, p=0):
+    """Segura os botões até a fileira abrir: devolve em que quadro abriu (0 = no primeiro) ou None.
+    LIB[p] = primeiro quadro em que o jogador p estava liberado (0,5 s parado e sem piscar), ou None."""
+    obj = (P1, P2)[p]
+    LIB[p] = None
+    for i in range(quadros):
+        md.run(1, *botoes)
+        if LIB[p] is None and md.r8(XP_PARADO + p) == 30 and not 0 < md.r16(obj + 0x6A) < 0x8000:
+            LIB[p] = i                  # a troca abre na mesma passada em que libera
+        if md.r8(XP_ABERTA) == 1:
+            return i
+    return None
+
+
+def vez_do_p2(md, quadros, *botoes):
+    """O P1 soltou o botão com a fileira dele aberta: espera a dele fechar e a do P2 abrir (pode ser na passada
+    seguinte). Devolve em quantos quadros a do P2 abriu, ou None."""
+    for i in range(quadros):
+        md.run(1, *botoes)
+        if md.r8(XP_ABERTA) == 1 and md.r8(XP_QUEM) == 1:
+            return i
+    return None
+
+
+def na_hora(q, p=0):
+    """Abriu no quadro em que liberou (ou no seguinte)."""
+    return q is not None and LIB[p] is not None and 0 <= q - LIB[p] <= 1
+
+
+def fecha(md, pre=""):
+    """Fileira aberta pelo buffer: solta e espera fechar (fica no mesmo X-Men)."""
+    md.run(6)
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60)
+    md.run(2)
+
+
+def buffer():
+    """6 botões (Z): o pedido guardado enquanto o Z está seguro."""
+    md = abrir()
+    xm2.entrar(md)
+    xm2.com_xmen(md, xm2.WOLVERINE, 25)         # SavageC1: ninguém ataca no começo
+    md.run(200)
+    ini = md.save_state()
+    # piscando: abre logo que para de piscar (o tempo contou durante as piscadas)
+    zera(md)
+    md.w16(P1 + 0x6A, 70)
+    q = segura_ate_abrir(md, 120, "Z")
+    pisca = md.r16(P1 + 0x6A)
+    conf(na_hora(q) and q >= 60 and pisca in (0, 0xFFFF), f"buffer: piscando, abre ao parar de piscar ({q}, liberou {LIB[0]})")
+    fecha(md)
+    # andando: abre 0,5 s depois de parar, ainda com o Z seguro
+    md.load_state(ini)
+    md.run(20, "RIGHT", "Z")
+    a = md.r8(XP_ABERTA)
+    q = segura_ate_abrir(md, 120, "Z")
+    conf(not a and na_hora(q) and q >= 30, f"buffer: andando com Z, abre quando libera, 0,5 s depois de parar ({q})")
+    fecha(md)
+    # no ar (pulo): abre 0,5 s depois de pousar
+    md.load_state(ini)
+    md.run(6, "C", "Z")
+    no_ar, a, q0 = ar(md), md.r8(XP_ABERTA), md.frame
+    md.run_until(lambda m: not ar(m), 120, "Z")
+    pousou = md.frame - q0
+    q = segura_ate_abrir(md, 120, "Z")
+    conf(no_ar and not a and na_hora(q) and q >= 30,
+         f"buffer: pulou com Z, pousou em {pousou} quadros e abriu {q} depois, quando liberou")
+    fecha(md)
+    # atacando: cada golpe zera; abre 0,5 s depois do último
+    md.load_state(ini)
+    zera(md)
+    md.run(15, "Z")
+    for _ in range(3):
+        md.run(2, "Z", "B")
+        md.run(14, "Z")
+    a = md.r8(XP_ABERTA)
+    q = segura_ate_abrir(md, 120, "Z")
+    conf(not a and na_hora(q) and q >= 10, f"buffer: atacando com Z seguro, abre 0,5 s depois do último golpe ({q})")
+    fecha(md)
+    # soltar cancela, sem pausar; apertar de novo já liberado abre na hora
+    md.load_state(ini)
+    md.run(20, "RIGHT", "Z")
+    md.run(10, "Z")
+    md.run(60)
+    q = md.r16(xm2.QUADRO_FASE)
+    md.run(4)
+    conf(md.r8(XP_ABERTA) == 0 and md.r8(XP_SEGURA) == 0 and not pausado(md) and md.r16(xm2.QUADRO_FASE) != q,
+         "buffer: soltou antes de liberar: cancela, sem pausar")
+    md.run_until(lambda m: m.r8(XP_PARADO) == 30 and not 0 < m.r16(P1 + 0x6A) < 0x8000, 400)
+    md.run(2)
+    q = segura_ate_abrir(md, 3, "Z")
+    conf(q is not None and q <= 1, f"buffer: apertou de novo já liberado: abre na hora ({q})")
+    fecha(md)
+    # o Z seguro desde antes de apertar não conta: precisa de um aperto (segurar a partir da pausa não pede)
+    md.load_state(ini)
+    md.run(10, "RIGHT", "Z")
+    md.run(2, "Z", "START")
+    md.run(10, "Z")
+    pa = pausado(md)
+    md.run(2, "Z", "START")
+    md.run(10, "Z")
+    q = segura_ate_abrir(md, 80, "Z")
+    conf(pa and q is None and md.r8(XP_SEGURA) == 0, f"buffer: o pedido some na pausa (Z seguro depois dela: {q})")
+    md.run(4)
+    # morte: o pedido some; quem volta liberado não abre com o Z que já estava seguro
+    md.load_state(ini)
+    md.run(10, "RIGHT", "Z")
+    md.run(1, "Z")
+    seg = md.r8(XP_SEGURA)
+    md.w16(P1 + xm2.O_VIDA, 0)
+    md.write(P1 + 0x5C, (0x1F0334).to_bytes(4, "big"))
+    md.w16(P1 + 0x6A, 40000)
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 1, 400, "Z")
+    md.run(5, "Z")
+    md.run(2, "Z", "A")
+    md.run(10, "Z")
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60, "Z")
+    md.run_until(lambda m: m.r16(P1 + 0x6A) in (0, 0xFFFF), 400, "Z")
+    q = segura_ate_abrir(md, 60, "Z")
+    conf(seg == 1 and q is None, f"buffer: o pedido some na morte (voltou liberado com o Z seguro: {q})")
+    md.run(4)
+    # troca de cena: o pedido não passa para a cena seguinte (que começa liberada)
+    md.load_state(ini)
+    md.run(10, "RIGHT", "Z")
+    md.run(1, "Z")
+    seg = md.r8(XP_SEGURA)
+    md.w16(xm2.CENA, 24)                # recomeça a SavageC1 (cena 25)
+    md.w8(xm2.CENA_FIXADA, 0)
+    md.w16(xm2.CENA_FIM, 1)
+    md.run_until(lambda m: m.r16(xm2.CENA) == 25 and m.r16(xm2.QUADRO_FASE) < 20, 4000, "Z")
+    md.run_until(lambda m: m.r16(xm2.QUADRO_FASE) > 30, 4000, "Z")
+    q = segura_ate_abrir(md, 60, "Z")
+    conf(seg == 1 and q is None, f"buffer: o pedido some na troca de cena (Z seguro na cena nova: {q})")
+    md.run(2)
+    q = segura_ate_abrir(md, 3, "Z")
+    conf(q is not None and q <= 1, f"buffer: na cena nova, um aperto abre na hora ({q})")
+    fecha(md)
+
+    # 2P
+    md.load_state(ini)
+    md.run(3, "2:START")
+    espera_aberta(md)
+    md.run(5)
+    md.run(2, "2:B")
+    md.run(150)
+    base = md.save_state()
+    # os dois andando e segurando: param juntos; abre o P1, depois o P2 que ainda segura
+    md.run(1, "RIGHT", "2:LEFT", "Z", "2:Z")     # um passo dos dois: liberam na mesma passada
+    a = md.r8(XP_ABERTA)
+    q = segura_ate_abrir(md, 120, "Z", "2:Z")
+    um = md.r8(XP_QUEM) == 0
+    md.run(6, "2:Z")
+    q2 = vez_do_p2(md, 30, "2:Z")
+    conf(not a and q is not None and um and q2 is not None and md.r8(XP_QUEM) == 1,
+         f"buffer 2P: os dois segurando andando: P1 abre ({q}), depois o P2 ({q2})")
+    fecha(md)
+    # o P2 soltou durante a fileira do P1: só o P1
+    md.load_state(base)
+    md.run(20, "RIGHT", "2:LEFT", "Z", "2:Z")
+    segura_ate_abrir(md, 120, "Z", "2:Z")
+    md.run(6)
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60)
+    q2 = segura_ate_abrir(md, 60)
+    conf(q2 is None and md.r8(XP_SEGURA + 1) == 0, "buffer 2P: o P2 soltou com a fileira do P1 aberta: cancela")
+    # o P2 começa a segurar com a fileira do P1 aberta, sem estar liberado: abre quando libera
+    md.load_state(base)
+    md.run(20, "2:LEFT")
+    md.run(1, "2:LEFT", "Z")
+    md.run(2, "Z")
+    a = md.r8(XP_ABERTA) == 1 and md.r8(XP_QUEM) == 0
+    md.run(3, "Z", "2:Z")
+    md.run(6, "2:Z")
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60, "2:Z")
+    lib = md.r8(XP_PARADO + 1)
+    q2 = segura_ate_abrir(md, 120, "2:Z", p=1)
+    conf(a and lib < 30 and na_hora(q2, 1) and md.r8(XP_QUEM) == 1,
+         f"buffer 2P: P2 segura durante a fileira do P1 ({lib}/30 ao fechar) e abre quando libera ({q2})")
+    fecha(md)
+    # o P1 piscando e o P2 liberado, os dois segurando: o P2 abre antes
+    md.load_state(base)
+    md.w16(P1 + 0x6A, 60)
+    q2 = segura_ate_abrir(md, 6, "Z", "2:Z")
+    quem = md.r8(XP_QUEM)
+    md.run(6, "Z")
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60, "Z")
+    q = segura_ate_abrir(md, 120, "Z")
+    conf(q2 is not None and quem == 1 and na_hora(q) and md.r8(XP_QUEM) == 0,
+         f"buffer 2P: P1 piscando, P2 abre ({q2}); o P1 abre quando para de piscar ({q})")
+    fecha(md)
+
+
+def buffer3():
+    """3 botões: START segurado (20 quadros) guarda o pedido; o toque rápido pausa."""
+    md = abrir()
+    xm2.entrar(md)
+    xm2.com_xmen(md, xm2.WOLVERINE, 25)
+    md.run(200)
+    ini = md.save_state()
+    # andando com START: abre 0,5 s depois de parar, ainda seguro; soltar depois não pausa
+    md.run(20, "RIGHT", "START")
+    a = md.r8(XP_ABERTA)
+    q = segura_ate_abrir(md, 120, "START")
+    md.run(6)
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60)
+    md.run(10)
+    conf(not a and na_hora(q) and q >= 30 and not pausado(md),
+         f"3 botões: andando com START, abre 0,5 s depois de parar ({q}) e não pausa")
+    # piscando: abre ao parar de piscar
+    md.load_state(ini)
+    zera(md)
+    md.w16(P1 + 0x6A, 70)
+    q = segura_ate_abrir(md, 120, "START")
+    conf(na_hora(q) and q >= 60, f"3 botões: piscando com START, abre ao parar de piscar ({q})")
+    md.run(6)
+    # pulando com START
+    md.load_state(ini)
+    md.run(6, "C", "START")
+    md.run_until(lambda m: not ar(m), 120, "START")
+    q = segura_ate_abrir(md, 120, "START")
+    conf(na_hora(q) and q >= 30, f"3 botões: pulou com START, abre 0,5 s depois de pousar ({q})")
+    md.run(6)
+    # soltar antes cancela, sem pausar; toque rápido ainda pausa
+    md.load_state(ini)
+    md.run(20, "RIGHT", "START")
+    md.run(8, "START")
+    md.run(60)
+    conf(md.r8(XP_ABERTA) == 0 and not pausado(md), "3 botões: soltou antes de liberar: cancela, sem pausar")
+    md.run(3, "START")
+    md.run(10)
+    conf(pausado(md), "3 botões: toque rápido pausa")
+    md.run(2, "START")
+    md.run(20)
+    # 2P: os dois segurando START andando
+    md.load_state(ini)
+    md.run(3, "2:START")
+    espera_aberta(md)
+    md.run(5)
+    md.run(2, "2:B")
+    md.run(150)
+    base = md.save_state()
+    md.run(1, "RIGHT", "2:LEFT", "START", "2:START")
+    a = md.r8(XP_ABERTA)
+    q = segura_ate_abrir(md, 120, "START", "2:START")
+    um = md.r8(XP_QUEM) == 0
+    md.run(6, "2:START")
+    q2 = vez_do_p2(md, 30, "2:START")
+    conf(not a and q is not None and um and q2 is not None and md.r8(XP_QUEM) == 1,
+         f"3 botões 2P: os dois segurando START: P1 ({q}), depois o P2 ({q2})")
+    md.run(6)
+    md.run_until(lambda m: m.r8(XP_ABERTA) == 0, 60)
+    md.run(10)
+    conf(not pausado(md) and md.r8(XP_ABERTA) == 0, "3 botões 2P: soltar depois não pausa")
+    # o pedido do P2 some quando o P1 pausa
+    md.load_state(base)
+    md.run(30, "2:LEFT", "2:START")
+    seg = md.r8(XP_SEGURA + 1)
+    md.run(3, "START", "2:START")
+    md.run(10, "2:START")
+    pa = md.r8(XP_ABERTA) == 2
+    md.run(2, "START", "2:START")
+    md.run(10, "2:START")
+    q2 = segura_ate_abrir(md, 60, "2:START")
+    conf(seg >= 20 and pa and q2 is None, f"3 botões 2P: o pedido do P2 some na pausa do P1 (pedido {seg}, depois {q2})")
+
+
 def agarrado():
     """Escalando: o Wolverine no Wolverine_StateGrab do jogo ($197116, que liga +6 $2000), e o Beast e a Psylocke
     no instante em que se agarram sozinhos à parede da SpaceA1."""
@@ -803,7 +1069,8 @@ def main():
     if modo is None:
         rom = sys.argv[1] if len(sys.argv) > 1 else str(xm2.ROM_MOD)
         casos = [("6", "6", "0"), ("3", "3", "0"), ("wide", "6", "0")]
-        casos += [(m, "3" if m == "regras3" else "6", w) for m in ("regras", "elevador", "queda", "agarrado", "dois", "regras3")
+        casos += [(m, "3" if m in ("regras3", "buffer3") else "6", w)
+                  for m in ("regras", "buffer", "buffer3", "elevador", "queda", "agarrado", "dois", "regras3")
                   for w in ("0", "1")]
 
         def roda(c):
@@ -819,7 +1086,7 @@ def main():
         sys.exit(1 if ruins else 0)
     try:
         {"6": modo6, "3": modo3, "wide": modo_wide, "regras": regras, "elevador": elevador, "queda": queda, "agarrado": agarrado,
-         "dois": dois, "regras3": regras3}[modo]()
+         "dois": dois, "regras3": regras3, "buffer": buffer, "buffer3": buffer3}[modo]()
     except (AssertionError, TimeoutError) as e:
         FALHAS.append(str(e))
         print(f"FALHOU: {e}")

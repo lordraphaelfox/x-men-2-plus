@@ -481,7 +481,7 @@ climbing, script cameras, SavageA4 $0B632E, SpaceA1 $10B7A0 and CloneA5's boss $
   the look-ahead goes to the foot at line `QUEDA_PE`. The fall reaches 16 px/frame (vy $1000), the same cap as the camera, and
   the smoothing lags 10/6 of vy: `CAM_AVANCA` $FFFF3C (word, px) adds that lag to the target and the cap rises to
   `QUEDA_VMAX`. Height of the X-Men falling, from foot to hair: up to 88 px (`VISTA_PE_MIN` 64 would cut the head). The HUD stays
-  at the bottom. Landing with down held goes straight into the look down. Free RAM now: $FFFF3E-$FFFF3F.
+  at the bottom. Landing with down held goes straight into the look down. Free RAM now: $FFFF3E-$FFFF3F (`CAM_MAG` in v0.18).
 - **Arena lock releasing:** in the same frame the game updates the camera 2 times (AvalonA4: 1 + 16 = 17 px). The
   `teste_wide` accepts up to 2 px more only in that frame.
 - **What is behind the hero leaves the active area earlier:** he stays 96 px from the back edge also standing still (in the
@@ -626,6 +626,25 @@ All in `patch/troca.asm`:
   chosen in `DesenhaFileira` by `XP_QUEM`. It fits between P1's HUD and PRESS START in 4:3 and 16:9.
 - In the tests: lowering life through RAM counts as damage (resets the counter), and killing without setting +$6A = 40000 lets an enemy
   restart the death.
+
+### Swap buffer (v0.18, 2026-12-18)
+Only `EntradaMod` changed (`patch/troca.asm`). `XP_SEGURA` ($FFFEA0, one byte per player) now stores the request.
+- **6 buttons:** pressing Z writes 1; while Z stays held, each pass calls `PodeTrocar` and opens the row on the frame the swap unlocks.
+- **3 buttons:** it counts the frames of START; at 20 it stays there as the request, and becomes $FF once the row opens. START released at 1-19 pauses.
+- The request is dropped on release, on pause, when the player dies or leaves, and at the start of each scene. A Z already held at those moments needs a new press.
+- 2P: whoever held the button during the other player's row keeps the request. If both unlock in the same pass, P1 opens first.
+- Braking after a run with Wolverine takes ~40 frames that don't count as standing, so the row opens ~70 frames after the direction is released.
+
+### Camera while crouching, flying and falling (v0.18, `wide.asm`)
+- **Crouch:** looking down waits `LOOK_ESPERA_B` 60 frames, and an attack below that count restarts it. Looking up is unchanged (30).
+- **`CAM_MAG` $FFFF3E** (one byte per player; the mod's RAM $FFFF00-$FFFF7F is now full): bits 0-3 frames with A or B held (up to 6), bit 4 falling with down
+  held this frame, bit 5 the same in the previous one, bits 6/7 flight stored down/up.
+- **Magneto:** A or B for 6 frames plus a direction is an aim. In flight the last vertical direction is kept until he lands or lets go of C; sideways is neutral.
+- **Any X-Man falling with down held** aims down, with the feet at line 96. Line 64 cut the head off. Scripted slow falls and Wolverine's dive stay out.
+
+### Black margins in the ending and credits (v0.19, `wide.asm`)
+Scenes 44 (FinalText) and 45 (credits) use type 3 in the fixed-screen table: 5 cells of an empty tile on each side of both planes. Tile 0 holds garbage in those
+scenes, so the empty tile is written at VRAM `$F420`, inside the horizontal scroll table, where full-screen scroll only uses the first 4 bytes.
 
 ### Depth of whoever comes in (v0.16 bug, fixed on 2026-12-16, build $92C6)
 In v0.16 whoever came in through the swap sometimes showed up behind the scenery. It's layering, not position.
@@ -1065,6 +1084,8 @@ Tools: `caca_overclock.py` (state at 100% + input by pass, compares RAM/screen/V
 Speeds; `tudo` sweeps the 23 levels), `cenas_overclock.py` (duration of the scenes outside the level by CPU Speed).
 
 ## Log
+- 2026-12-18: v0.19 ($7EC1), black margins in the ending and credits.
+- 2026-12-18: v0.18 ($B78E), swap buffer, 1 s crouch camera, Magneto's aim and flight camera, looking down while falling.
 - 2026-12-16: $92C6 (based on v0.16): whoever comes in stays at the same depth as whoever was there ("Depth of whoever comes in").
 - 2026-12-16: v0.16, CloneA5 in 2P no longer freezes on entry.
 - 2026-12-15: v0.15, Magneto's flight on the second C and ball to the edge, Wide view always on, VBlank wait with `STOP`.

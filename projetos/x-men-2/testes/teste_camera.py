@@ -3,7 +3,7 @@
 - vira: só de virar, parado, a vista se adianta LOOK_X (64; 80 no Wide) em ~0,5 s, dos dois lados; correndo
   fica nesse lugar; sem passo maior que CAM_VMAX.
 - golpe: o lado não muda no meio de um ataque, mesmo com a direção oposta; quando acaba, vira.
-- segura: parado segurando cima ou baixo: nada antes de 0,5 s, depois LOOK_Y (para cima, até o pé na borda da
+- segura: parado segurando cima (0,5 s) ou baixo (1 s, v0.18): nada antes, depois LOOK_Y (para cima, até o pé na borda da
   tela); soltou, volta.
 - mira_C: Cyclops, Gambit e Nightcrawler (chão): toque rápido não mexe; carregando com cima, baixo e diagonais
   a vista chega em ~0,25 s; soltou, volta (o Nightcrawler vai direto ao destino do teleporte).
@@ -13,6 +13,10 @@
   e o próximo a mira fica enquanto a direção estiver presa; soltou, andou ou pulou, volta na hora.
 - queda_media, queda_longa, queda_baixo, queda_mira, queda_roteiro, dois_queda (v0.13): a vista desce com a queda até o pé ficar em
   QUEDA_PE, o herói inteiro na tela, terreno certo, volta suave; com baixo preso emenda no olhar; a mira manda.
+- agachado, dois_agachado (v0.18): golpe ou poder agachado zera a espera de 1 s; com a vista já embaixo não a tira;
+  cima_ataque: para cima tudo como na $6CB2 (0,5 s, o golpe recomeça a conta).
+- magneto_mira, voo, cai_baixo, dois_voo (v0.18): o Magneto mira com A ou B (no chão, baixo é o agachado); voando a vista
+  vai para a direção vertical do voo e fica; caindo com baixo, qualquer X-Man, 80 px para baixo na hora; em 2P contam como mira.
 - dois_x, dois_y, dois_mira: as combinações da spec, sempre com os dois na tela.
 - trava: com a câmera travada (arena) a vista não se mexe com nada disso.
 - troca: X-Man trocado, morto e devolvido, P2 que entra e sai: o look-ahead volta ao lugar.
@@ -144,7 +148,7 @@ def golpe(md):
 def segura(md):
     for c in range(7):                               # cada classe tem o seu agachar
         fase(md, c)
-        md.run(70, "DOWN")
+        md.run(100, "DOWN")
         a = look(md)[1]
         md.run(60)
         md.run(70, "UP")
@@ -154,11 +158,11 @@ def segura(md):
     for d, s in (("DOWN", 1), ("UP", -1)):
         y0 = tela(md)[1]
         alvo = y0 - LOOK_Y if s > 0 else min(y0 + LOOK_Y, PE_MAX)
-        anda(md, 27, d)
+        anda(md, 57 if d == "DOWN" else 27, d)
         cedo = tela(md)[1]
         m, _ = anda(md, 40, d)
         y = tela(md)[1]
-        conf(cedo == y0, f"{d}: antes de 0,5 s nada ({y0} -> {cedo})")
+        conf(cedo == y0, f"{d}: antes da espera nada ({y0} -> {cedo})")
         conf(abs(y - alvo) <= 1 and m <= VMAX, f"{d}: {y0} -> {y} (alvo {alvo}), maior passo {m}")
         ys = []
         for _ in range(70):
@@ -207,7 +211,7 @@ def ataque_olhar(md):
                 if c == xm2.WOLVERINE and b == "A":
                     virado(md, "LEFT")               # a investida anda ~100 px: para a esquerda há chão
                 y0 = cam(md)[1]
-                md.run(75, d)
+                md.run(105 if d == "DOWN" else 75, d)
                 y = cam(md)[1]
                 if c == xm2.WOLVERINE and b == "A":  # a câmera segue o herói no ar: confere só o olhar
                     ls = []
@@ -228,18 +232,233 @@ def ataque_olhar(md):
     fase(md, 1)                                      # e atirar não começa nada
     vida(md)
     y = cam(md)[1]
-    for d in ("DOWN", "UP"):
-        a, z, n = faixa_y(md, [(3, ("B", d)), (12, (d,))], 4)
-        conf(a == z == y and n >= 2, f"{d} + soco com a vista no neutro: não começa ({a}..{z}, {n} ataques)")
-        md.run(60)
+    a, z, n = faixa_y(md, [(3, ("B", "DOWN")), (12, ("DOWN",))], 4)
+    conf(a == z == y and n >= 2, f"DOWN + soco com a vista no neutro: não começa ({a}..{z}, {n} ataques)")
+    md.run(60)
     for solta in ("RIGHT", "C"):                     # andar e pular desfazem
         fase(md, 1)
         vida(md)
-        md.run(75, "DOWN")
+        md.run(105, "DOWN")
         faixa_y(md, [(3, ("B", "DOWN")), (27, ("DOWN",))], 1)
         md.run(6, solta)
         md.run(34, *((solta,) if solta != "C" else ()))
         conf(look(md)[1] < 60, f"depois do soco, {solta}: volta ({look(md)[1]})")
+
+
+def primeiro(md, seq, limiar=1):
+    """Roda [(quadros, botões)] e devolve o primeiro quadro com |olhar y| >= limiar (None se não houve)."""
+    i = 0
+    for q, b in seq:
+        for _ in range(q):
+            vida(md)
+            md.run(1, *b)
+            if abs(look(md)[1]) >= limiar:
+                return i
+            i += 1
+    return None
+
+
+def agachado(md):
+    """v0.18: agachado a vista desce depois de 1 s; golpe e poder zeram a contagem; já embaixo, não a tiram;
+    para cima continua 0,5 s e o golpe não zera."""
+    for c in range(7):
+        fase(md, c)
+        vida(md)
+        p = primeiro(md, [(100, ("DOWN",))])
+        md.run(30, "DOWN")
+        conf(p is not None and 57 <= p <= 62 and look(md)[1] == LOOK_Y, f"X-Man {c}: agachado desce aos {p} quadros ({look(md)[1]})")
+        md.run(60)
+        for b in "BA":
+            if b == "A" and c == xm2.NIGHTCRAWLER:
+                continue                             # teleporta
+            fase(md, c)
+            vida(md)
+            if c == xm2.WOLVERINE and b == "A":
+                virado(md, "LEFT")                   # a investida anda: para a esquerda há chão
+            # a investida do Wolverine sai do chão: a antecipação do pulo mexe uns 4 px, isso é da v0.12
+            p = primeiro(md, [(45, ("DOWN",)), (3, ("DOWN", b)), (200, ("DOWN",))], 20)
+            conf(p is not None and p >= 108, f"X-Man {c}: agachado 45 quadros e {b}: desce só aos {p} (a contagem recomeça)")
+            md.run(30, "DOWN")
+            conf(look(md)[1] == LOOK_Y, f"  e desce inteira ({look(md)[1]})")
+            md.run(60)
+
+
+# medido na $6CB2 (v0.17 + buffer): cima 15 quadros, soco, cima de novo: quadro em que a vista começa a subir
+CIMA_SOCO_6CB2 = {0: None, 1: 62, 2: 72, 3: 62, 4: 68, 5: 59, 6: 61}
+
+
+def cima_ataque(md):
+    """v0.18: para cima tudo como na $6CB2: o golpe recomeça a conta e socos seguidos com cima seguro não sobem a vista."""
+    for c in range(7):
+        fase(md, c)
+        vida(md)
+        p = primeiro(md, [(3, ("UP", "B")), (12, ("UP",))] * 6)
+        conf(p is None, f"X-Man {c}: cima seguro com 6 socos seguidos: a vista não sobe ({p})")
+        md.run(60)
+        fase(md, c)
+        vida(md)
+        p = primeiro(md, [(15, ("UP",)), (3, ("UP", "B")), (60, ("UP",))])
+        ref = CIMA_SOCO_6CB2[c]
+        conf(p == ref or (p is not None and ref is not None and abs(p - ref) <= 2),
+             f"X-Man {c}: cima 15 quadros, soco e cima: sobe aos {p} (na $6CB2, {ref})")
+        md.run(60)
+
+
+def trilha(md, n, *b):
+    """n quadros com os botões: olhar y de cada quadro."""
+    o = []
+    for _ in range(n):
+        vida(md)
+        md.run(1, *b)
+        o.append(look(md)[1])
+    return o
+
+
+def invencivel(md):
+    md.w16(xm2.PROGRESSO, md.r16(xm2.PROGRESSO) | 0x200)
+
+
+def magneto_mira(md):
+    """v0.18: o Magneto mira com A ou com B seguro (~0,1 s), como Cyclops e Gambit; toque não mira; no chão, baixo
+    com A ou B é o agachado (1 s, golpe zera). Os outros não ganham mira com B."""
+    for b in "AB":
+        fase(md, xm2.MAGNETO)
+        vida(md)
+        o = trilha(md, 24, b, "UP")
+        conf(o[3] == 0 and min(o[:14]) <= -24, f"Magneto {b}+cima no chão: mira ({o[::3]})")
+        o = trilha(md, 12, b)
+        conf(o[-1] == 0 and o[2] > -32, f"  soltou o direcional com {b} seguro: volta na hora ({o[::3]})")
+        md.run(60)
+        o = trilha(md, 3, b, "UP") + trilha(md, 25, "UP")
+        conf(max(map(abs, o)) == 0, f"  toque de {b} com cima: não mira ({min(o)})")
+        md.run(60)
+        fase(md, xm2.MAGNETO)
+        vida(md)
+        o = trilha(md, 50, b, "DOWN")
+        conf(max(o) == 0, f"Magneto {b}+baixo no chão: agachado, a mira não vale ({max(o)})")
+        md.run(60)
+    no_alto(md, xm2.MAGNETO, 35, 624, 1440)          # no ar, sem voar
+    invencivel(md)
+    o = trilha(md, 14, "B", "DOWN")
+    conf(max(o) >= 20, f"Magneto B+baixo no ar: mira, até a cabeça no alto da vista ({o[::3]})")
+    for c in (xm2.WOLVERINE, xm2.BEAST):
+        fase(md, c)
+        vida(md)
+        o = trilha(md, 24, "B", "UP")
+        conf(min(o) == 0, f"X-Man {c} B+cima: sem mira ({min(o)})")
+        md.run(60)
+
+
+def decolar(md, cena, x, y):
+    no_alto(md, xm2.MAGNETO, cena, x, y)
+    invencivel(md)
+    md.run(2, "C")
+    md.run(2)
+    md.run(4, "C")
+
+
+def voo(md):
+    """v0.18: voando, a vista vai 80 px para a direção vertical do voo e fica lá soltando o direcional, até ele voar
+    para outra; A ou B com direção manda enquanto ela está segura; soltou o C, queda; pousou, normal."""
+    for cena, x, y in ((35, 624, 1440), (21, 3376, 2200)):
+        decolar(md, cena, x, y)
+        nome = xm2.FASES[cena]
+        o = trilha(md, 30, "C", "DOWN")
+        conf(o[-1] == LOOK_Y and max(o[:12]) >= 30, f"{nome}: voando para baixo, {o[::6]}")
+        o = trilha(md, 40, "C")
+        conf(min(o) == LOOK_Y, f"  soltou o direcional: fica ({min(o)}..{max(o)})")
+        o = trilha(md, 40, "C", "UP")
+        o2 = trilha(md, 40, "C")
+        conf(o[-1] == -LOOK_Y and max(o2) == -LOOK_Y, f"  para cima e soltou: {o[::6]}, depois {max(o2)}")
+        o = trilha(md, 36, "C", "A", "DOWN")
+        conf(o[-1] > 40, f"  A+baixo voando: a mira manda ({o[::6]})")
+        o = trilha(md, 40, "C", "A")
+        no_limite = tela(md)[1] >= PE_MAX - 2              # com A+baixo ele seguiu voando para baixo: o pé chegou ao limite
+        conf((o[-1] <= -40 or (no_limite and o[-1] < 0)) and abs(o[-1] - o[-8]) <= 2,
+             f"  soltou o direcional com A: volta ao voo guardado ({o[::6]}, pé {tela(md)[1]})")
+        md.run(30, "C")
+        o = trilha(md, 24, "C", "RIGHT")
+        conf(o[-1] == 0, f"  voando para o lado: neutra ({o[::6]})")
+        trilha(md, 24, "C", "UP")
+        o = trilha(md, 20)
+        conf(max(o) > -LOOK_Y + 20, f"  soltou o C: o voo guardado acaba, vale a queda ({o[::5]})")
+    decolar(md, 35, 624, 1440)
+    trilha(md, 20, "C", "DOWN")
+    for _ in range(200):
+        vida(md)
+        md.run(1, "DOWN")
+        if not md.r16(P1 + 4) & 0x1000:
+            break
+    md.run(90)
+    conf(look(md)[1] == 0, f"  pousou e soltou: volta ao normal ({look(md)[1]})")
+
+
+def cai_baixo(md):
+    """v0.18: qualquer X-Man caindo com baixo seguro leva a vista 80 px para baixo na hora; soltou, a antecipação de
+    queda; pousou com baixo seguro, fica embaixo (já desceu)."""
+    for c in range(7):
+        fase(md, c)
+        vida(md)
+        md.run(30)
+        trilha(md, 14, "C")
+        o, pes, noar = [], [], []
+        for _ in range(70):
+            vida(md)
+            md.run(1, "DOWN")
+            o.append(look(md)[1])
+            if md.r16(P1 + 4) & 0x1000:
+                pes.append(tela(md)[1])
+                noar.append(o[-1])
+        # na hora, até onde a cabeça cabe (o pé não sobe da linha QUEDA_PE); pousou, fica embaixo
+        conf(max(noar) >= 50 and o[-1] == LOOK_Y and min(pes) >= ALTURA,
+             f"X-Man {c}: caindo com baixo, no ar até {max(noar)}, depois {o[-1]}; pé no ar >= {min(pes)}")
+        o = trilha(md, 40)
+        conf(o[-1] == 0, f"  soltou: volta ({o[::8]})")
+    fase(md, xm2.WOLVERINE)                         # soltou no meio da queda: volta à antecipação
+    vida(md)
+    md.run(30)
+    trilha(md, 14, "C")
+    o = trilha(md, 30, "DOWN")
+    o2 = trilha(md, 12)
+    conf(o[-1] >= 40 and max(o2[8:]) <= 48, f"Wolverine: soltou o baixo no ar, volta à antecipação ({o[-1]} -> {o2[::3]})")
+    no_alto(md, xm2.WOLVERINE, 35, 624, 1440)          # queda longa com baixo: a da queda longa, que mostra mais
+    r, _ = cai(md, "DOWN")
+    pe = min(v[1] for v in r if v[0])
+    conf(pe <= QUEDA_PE + 8 and min(v[1] for v in r) >= ALTURA and max(abs(v[3]) for v in r) <= QUEDA_VMAX, f"  queda longa com baixo: pé chega a {pe} (sem baixo, {QUEDA_PE})")
+
+
+def dois_voo(md):
+    """v0.18, 2P: voo e queda com baixo contam como mira: anda até o limite em que o outro aparece."""
+    dois_fase(md, xm2.MAGNETO)
+    invencivel(md)
+    md.run(60)
+    md.run(2, "C")
+    md.run(2)
+    md.run(14, "C")
+    o = trilha(md, 20, "C", "UP")
+    o2 = trilha(md, 40, "C")
+    conf(max(o2) < -8 and max(o2) - min(o2) <= 2, f"2P: P1 voou para cima e soltou: fica ({o[::5]}, {min(o2)}..{max(o2)})")
+    trilha(md, 60)
+    md.run(60)
+    trilha(md, 14, "2:C")
+    o = trilha(md, 30, "2:DOWN")
+    conf(max(o) > 10, f"2P: P2 caindo com baixo: a vista desce ({o[::5]})")
+    md.run(90)
+
+
+def dois_agachado(md):
+    dois_fase(md, 1)
+    vida(md)
+    md.run(60)
+    p = primeiro(md, [(100, ("DOWN", "2:DOWN"))])
+    conf(p is not None and 57 <= p <= 62, f"2P: os dois agachados, desce aos {p}")
+    md.run(60)
+    p = primeiro(md, [(45, ("2:DOWN",)), (3, ("2:DOWN", "2:B")), (200, ("2:DOWN",))])
+    conf(p is not None and p >= 105, f"2P: só o P2 agachado, soca aos 45: desce aos {p}")
+    md.run(60)
+    p = primeiro(md, [(45, ("2:DOWN",)), (3, ("2:DOWN", "B")), (200, ("2:DOWN",))])
+    conf(p is not None and 57 <= p <= 62, f"2P: P2 agachado, o P1 soca: não zera a do P2 ({p})")
+    md.run(60)
 
 
 def tiros(md, c):
@@ -302,7 +521,7 @@ def dois_ataque(md):
     vida(md)
     md.run(60)
     y0 = cam(md)[1]
-    for _ in range(75):
+    for _ in range(105):
         vida(md)
         md.run(1, "DOWN")
     y = cam(md)[1]
@@ -576,7 +795,7 @@ def dois_y(md):
     conf(look(md)[1] <= 1, f"P2 andando: segurar baixo não mexe ({look(md)[1]})")
     anda(md, 30)
     vida(md)
-    _, d = anda(md, 70, "DOWN")
+    _, d = anda(md, 100, "DOWN")         # baixo: 1 s de espera (v0.18)
     l = look(md)[1]
     alvo = min(LOOK_Y, min(xm2.pos(md)[1], xm2.pos(md, P2)[1]) - (cam(md)[1] - l) - PE_MIN)
     conf(abs(l - alvo) <= 2 and l > 10 and d, f"os dois parados, um segura baixo: {l} (alvo {alvo}), na vista")
@@ -725,7 +944,8 @@ CASOS = {"vira": (vira, 0), "golpe": (golpe, 0), "segura": (segura, 0), "queda":
          "mira_ar_1": (lambda md: mira_ar(md, 1), 0), "mira_ar_2": (lambda md: mira_ar(md, 2), 0),
          "mira_ar_3": (lambda md: mira_ar(md, 3), 0),
          "ataque_olhar": (ataque_olhar, 0), "tiros_1": (lambda md: tiros(md, 1), 0), "tiros_2": (lambda md: tiros(md, 2), 0),
-         "tiros_3": (lambda md: tiros(md, 3), 0), "dois_ataque": (dois_ataque, 1),
+         "tiros_3": (lambda md: tiros(md, 3), 0), "dois_ataque": (dois_ataque, 1), "agachado": (agachado, 0), "cima_ataque": (cima_ataque, 0), "dois_agachado": (dois_agachado, 1), "magneto_mira": (magneto_mira, 0), "voo": (voo, 0),
+         "cai_baixo": (cai_baixo, 0), "dois_voo": (dois_voo, 1),
          "queda_media": (queda_media, 0), "queda_longa": (queda_longa, 0), "queda_baixo": (queda_baixo, 0),
          "queda_mira": (queda_mira, 0), "dois_queda": (dois_queda, 1), "queda_roteiro": (queda_roteiro, 0),
          "dois_x": (dois_x, 1), "dois_y": (dois_y, 1), "dois_mira": (dois_mira, 1),

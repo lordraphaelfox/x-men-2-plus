@@ -40,6 +40,8 @@ CAM_FICA        equ     $FFFF36         ; 2 bytes: mira guardada depois do dispa
 CAM_FICAR       equ     $FFFF38         ; 2 bytes: 1 = ela foi feita no ar (pular do chão a desfaz)
 CAM_CAI         equ     $FFFF3A         ; 2 bytes: quadros seguidos caindo mais rápido que QUEDA_VY
 CAM_AVANCA      equ     $FFFF3C         ; word: px que a câmera vai à frente na queda longa (0 = não é queda longa)
+CAM_MAG         equ     $FFFF3E         ; 2 bytes (v0.18): bits 0-3 quadros com A ou B do Magneto, 4 queda com baixo agora,
+                                        ; 5 no quadro anterior, 6 voo guardado para baixo, 7 para cima
 WS_FIMRAM       equ     $FFFF80         ; wide_cortes.inc usa $FFFF40-$FFFF7F
 
 WS_MARGEM       equ     40              ; px de cada lado no Wide (10 colunas extras = 400 px)
@@ -58,9 +60,11 @@ LOOK_X_W        equ     80              ; idem no Wide
 LOOK_X_QUADROS  equ     30              ; quadros para virar de um lado para o outro (0,5 s)
 ; look-ahead y: olhar parado e mirar andam a mesma distância
 LOOK_Y          equ     80              ; px para cima ou para baixo
-LOOK_ESPERA     equ     30              ; quadros parado segurando cima ou baixo até a vista andar (0,5 s)
+LOOK_ESPERA     equ     30              ; quadros parado segurando cima até a vista andar (0,5 s)
+LOOK_ESPERA_B   equ     60              ; o mesmo para baixo (1 s): agachar é para desviar; golpe e poder zeram (v0.18)
 LOOK_SEGURA_VEL equ     $400            ; velocidade do olhar parado, ida e volta (8.8: 4 px por quadro)
 LOOK_MIRA_VEL   equ     $800            ; velocidade da mira, ida e volta (80 px em 10 quadros, ~0,2 s)
+MAG_ESPERA      equ     6               ; quadros com A ou B seguro até o Magneto mirar (~0,1 s, v0.18)
 MIRA_CARGA      equ     12              ; carga do poder (+$9E, 0-$20) a partir da qual é mira e não toque (~0,1 s)
 VISTA_PE_MAX    equ     224             ; olhando para cima: o pé do herói vai no máximo até esta linha da tela
 VISTA_PE_MIN    equ     64              ; olhando para baixo: no mínimo até esta (a cabeça ainda aparece)
@@ -306,7 +310,7 @@ LimpaSprites:
 ;    mesmo lado adianta, senão centro dos dois; nunca além do que deixa os dois na vista. Agarrado numa
 ;    parede (a câmera do jogo mostra o lado aberto) ou com o eixo travado (+$4A bit 0): x do jogo;
 ;  - y: em cima do y do jogo, por ordem: mira (Cyclops, Gambit e Nightcrawler carregando com cima ou baixo)
-;    LOOK_Y; antecipação de queda e subida (1P); parado segurando cima ou baixo por LOOK_ESPERA quadros,
+;    LOOK_Y; antecipação de queda e subida (1P); parado segurando cima por LOOK_ESPERA (baixo: LOOK_ESPERA_B) quadros,
 ;    LOOK_Y. Só até onde todos os jogadores aparecem (VISTA_PE_MIN..VISTA_PE_MAX). O olhar do jogo (+$5C)
 ;    fica desligado. Eixo travado (+$4A bit 1): nada;
 ;  - suavização: CAM_SUAVE/16 da distância por quadro, no máximo CAM_VMAX px; no x, por cima do que o
@@ -408,6 +412,7 @@ CamCalcula:
         clr.w   (CAM_SEG).w
         clr.w   (CAM_FICA).w
         clr.w   (CAM_CAI).w
+        clr.w   (CAM_MAG).w
         clr.w   (CAM_LX).w
 .semzera:
 ; --- quem a câmera segue: d5 = 0 ninguém, 1 um jogador (a2), 2 os dois
@@ -522,12 +527,14 @@ CamCalcula:
         clr.w   (CAM_SEG).w
         clr.w   (CAM_FICA).w
         clr.w   (CAM_CAI).w
+        clr.w   (CAM_MAG).w
         bra.s   .xjogo
 .morto: move.w  (CAM_REAL_X).w,d6       ; quem ela seguia morreu: fica onde está até alguém voltar
         move.w  (CAM_REAL_Y).w,d7
         clr.w   (CAM_SEG).w
         clr.w   (CAM_FICA).w
         clr.w   (CAM_CAI).w
+        clr.w   (CAM_MAG).w
 .xjogo:
         move.b  #1,(CAM_PROP).w
         moveq   #0,d2
@@ -794,7 +801,7 @@ CamJogador:
         cmpi.b  #1,d2
         blo.s   .mira
         cmpi.b  #3,d2
-        bhi.s   .mira
+        bhi.w   .outros
         bne.s   .carga
         btst    #6,($93,a2)             ; +$90 $40: viagem do teleporte
         beq.s   .carga
@@ -822,7 +829,33 @@ CamJogador:
         bra.s   .mira
 .entre: bsr.w   .guardada               ; entre um disparo e o próximo
 .mira:  move.b  d0,(CAM_FICA-CAM_LADO,a3)
-.poemira:
+.poemira:                               ; sem mira: caindo com baixo seguro vale como mira para baixo (v0.18)
+        move.b  (CAM_MAG-CAM_LADO,a3),d2
+        andi.b  #$CF,d2
+        btst    #4,(CAM_MAG-CAM_LADO,a3)
+        beq.s   .qb0
+        bset    #5,d2                   ; 5 = no quadro anterior
+.qb0:   tst.b   d0
+        bne.s   .qb1
+        btst    #1,d1                   ; baixo (diagonal também)
+        beq.s   .qb1
+        btst    #4,($4,a2)              ; no ar
+        beq.s   .qb1
+        btst    #5,($6,a2)              ; escalando
+        bne.s   .qb1
+        tst.w   ($18,a2)                ; caindo
+        ble.s   .qb1
+        move.l  ($5C,a2),d3
+        andi.l  #$FFFFFF,d3
+        cmpi.l  #$1F2572,d3             ; queda lenta de roteiro: como era
+        beq.s   .qb1
+        cmpi.l  #$19767C,d3             ; investida do Wolverine: é golpe, vale a do agachado
+        beq.s   .qb1
+        cmpi.l  #$004ECA,d3
+        beq.s   .qb1
+        moveq   #1,d0
+        bset    #4,d2
+.qb1:   move.b  d2,(CAM_MAG-CAM_LADO,a3)
         move.b  d0,(CAM_MIRA-CAM_LADO,a3)
 ; parado segurando cima ou baixo
         moveq   #0,d2
@@ -853,14 +886,17 @@ CamJogador:
         beq.s   .ataque
         bra.s   .semparar
 .chao:  tst.b   (CAM_CAI-CAM_LADO,a3)
+        bne.s   .pousou
+        btst    #5,(CAM_MAG-CAM_LADO,a3) ; caía com baixo seguro (a vista já estava embaixo)
         beq.s   .pisado
+.pousou:
         clr.b   (CAM_CAI-CAM_LADO,a3)
         bsr.w   .cimabaixo
         cmpi.b  #1,d0
         bne.s   .pisado                 ; pousou com baixo preso: emenda no olhar para baixo
         move.b  d0,(CAM_SEGD-CAM_LADO,a3)
         move.b  d0,(CAM_PARADO-CAM_LADO,a3)
-        move.b  #LOOK_ESPERA,(CAM_SEG-CAM_LADO,a3)
+        move.b  #LOOK_ESPERA_B,(CAM_SEG-CAM_LADO,a3)
 .pisado:
         btst    #5,($6,a2)
         bne.s   .semparar
@@ -884,12 +920,16 @@ CamJogador:
         endif
         move.b  (CAM_PARADO-CAM_LADO,a3),d2
         beq.s   .semparar
-        cmpi.b  #LOOK_ESPERA,(CAM_SEG-CAM_LADO,a3)
-        blo.s   .solta
+        moveq   #LOOK_ESPERA,d0         ; contagem que ainda não chegou ao limite da direção recomeça
+        tst.b   (CAM_SEGD-CAM_LADO,a3)
+        bmi.s   .aesp
+        moveq   #LOOK_ESPERA_B,d0
+.aesp:  cmp.b   (CAM_SEG-CAM_LADO,a3),d0
+        bhi.s   .solta
 .semparar:
         move.b  d2,(CAM_PARADO-CAM_LADO,a3)
         beq.s   .solta
-        bsr.s   .cimabaixo
+        bsr.w   .cimabaixo
         tst.b   d0
         beq.s   .solta
         cmp.b   (CAM_SEGD-CAM_LADO,a3),d0
@@ -898,13 +938,87 @@ CamJogador:
 .conta: move.b  d0,(CAM_SEGD-CAM_LADO,a3)
         move.b  (CAM_SEG-CAM_LADO,a3),d0
         add.b   (CAM_PASSO).w,d0
-        cmpi.b  #LOOK_ESPERA,d0
+        moveq   #LOOK_ESPERA,d3
+        tst.b   (CAM_SEGD-CAM_LADO,a3)
+        bmi.s   .esp
+        moveq   #LOOK_ESPERA_B,d3
+.esp:   cmp.b   d3,d0
         bls.s   .grava
-        moveq   #LOOK_ESPERA,d0
+        move.b  d3,d0
 .grava: move.b  d0,(CAM_SEG-CAM_LADO,a3)
         rts
 .solta: clr.b   (CAM_SEG-CAM_LADO,a3)
         rts
+; Magneto (v0.18): A ou B seguro por MAG_ESPERA quadros com uma direção = mira (no chão, baixo é o agachado);
+; voando, a câmera vai para a última direção vertical do voo e fica lá até ele voar para outra
+.outros:
+        cmpi.b  #6,d2
+        bne.w   .mira                   ; Beast, Psylocke, Wolverine: sem mira
+        move.b  (CAM_MAG-CAM_LADO,a3),d3
+        move.w  d1,d2
+        andi.w  #$0050,d2               ; A ou B
+        beq.s   .mg0
+        move.b  d3,d2
+        andi.b  #$0F,d2
+        cmpi.b  #MAG_ESPERA,d2
+        bhs.s   .mg1
+        addq.b  #1,d3
+        bra.s   .mg1
+.mg0:   andi.b  #$F0,d3
+.mg1:   btst    #4,($4,a2)              ; voando: no ar com o C do voo (MAG_ARMADO, objeto +$E0)
+        beq.s   .mgsv
+        tst.b   ($E0,a2)
+        beq.s   .mgsv
+        move.w  d1,d2
+        andi.w  #$0050,d2               ; com A ou B a direção não muda o voo guardado
+        bne.s   .mgv
+        move.w  d1,d2
+        andi.w  #$000F,d2
+        beq.s   .mgv                    ; soltou o direcional: fica a guardada
+        andi.b  #$3F,d3
+        bsr.w   .cimabaixo
+        tst.b   d0
+        beq.s   .mgv
+        bmi.s   .mgc
+        bset    #6,d3
+        bra.s   .mgv
+.mgc:   bset    #7,d3
+        bra.s   .mgv
+.mgsv:  andi.b  #$3F,d3                 ; pousou ou caiu: o voo acabou
+.mgv:   move.b  d3,(CAM_MAG-CAM_LADO,a3)
+        move.b  d3,d2
+        andi.b  #$0F,d2
+        cmpi.b  #MAG_ESPERA,d2
+        blo.s   .mgvoo
+        move.w  d1,d2
+        andi.w  #$000F,d2
+        beq.s   .mgvoo
+        bsr.w   .cimabaixo
+        cmpi.b  #1,d0
+        bne.s   .mgmira
+        btst    #4,($4,a2)
+        bne.s   .mgmira
+        moveq   #0,d0                   ; agachado: a regra do agachado
+        bra.w   .entre
+.mgmira:
+        tst.b   d0
+        beq.w   .mira                   ; mirou reto: a vista responde na hora
+        bra.w   .mirando
+.mgvoo: moveq   #0,d0
+        btst    #4,($4,a2)
+        beq.w   .entre
+        tst.b   ($E0,a2)
+        beq.w   .entre
+        btst    #7,d3
+        beq.s   .mgv2
+        moveq   #-1,d0
+.mgv2:  btst    #6,d3
+        beq.s   .mgv3
+        moveq   #1,d0
+.mgv3:  tst.b   d0
+        beq.w   .entre
+        clr.b   (CAM_FICA-CAM_LADO,a3)  ; a do voo não fica guardada depois do pouso
+        bra.w   .poemira
 ; mira guardada: d0 = CAM_FICA enquanto a direção dela estiver presa; 0 = acabou (soltou, mudou, andou, pulou)
 .guardada:
         bsr.s   .cimabaixo
@@ -1000,7 +1114,13 @@ CamOlharY:
         beq.s   .semmira
         cmpi.b  #2,d0
         beq.w   .fim                    ; teleporte: fica como está até ele chegar
-        move.w  #LOOK_MIRA_VEL,d2
+        cmpi.b  #1,d5                   ; 1P caindo com baixo numa queda longa: a da queda longa, que mostra mais
+        bne.s   .esc2
+        btst    #4,(CAM_MAG-CAM_LADO,a3)
+        beq.s   .esc2
+        cmpi.b  #QUEDA_CURTA,(CAM_CAI-CAM_LADO,a3)
+        bhi.s   .semmira
+.esc2:  move.w  #LOOK_MIRA_VEL,d2
         bra.w   .olha
 .semmira:
         tst.b   d1                      ; olhar que vale (na investida do Wolverine, também no ar)
@@ -1095,6 +1215,12 @@ CamOlharY:
         bmi.s   .cima
         move.w  d1,d4
         subi.w  #VISTA_PE_MIN,d4        ; para baixo: o de cima fica na vista
+        move.b  (CAM_MAG).w,d2          ; caindo com baixo (v0.18): o pé não passa de QUEDA_PE (cabeça inteira)
+        or.b    (CAM_MAG+1).w,d2
+        btst    #4,d2
+        beq.s   .ob1
+        subi.w  #QUEDA_PE-VISTA_PE_MIN,d4
+.ob1:
         move.w  (CAMMAXY,a5),d1
         sub.w   d7,d1
         bsr.s   .menor
@@ -1138,9 +1264,15 @@ CamOlharY:
 .me3:   rts
 
 .olhar: moveq   #0,d1                   ; a3 = campos do jogador: d1 = direção do olhar parado
-        cmpi.b  #LOOK_ESPERA,(CAM_SEG-CAM_LADO,a3)
-        blo.s   .ol
         move.b  (CAM_SEGD-CAM_LADO,a3),d1
+        bmi.s   .olc
+        cmpi.b  #LOOK_ESPERA_B,(CAM_SEG-CAM_LADO,a3)
+        bhs.s   .ol
+        moveq   #0,d1
+        bra.s   .ol
+.olc:   cmpi.b  #LOOK_ESPERA,(CAM_SEG-CAM_LADO,a3)
+        bhs.s   .ol
+        moveq   #0,d1
 .ol:    rts
 
 .extremos:
@@ -1226,6 +1358,7 @@ FX_PLANO_A      equ     $E000
 FX_PLANO_B      equ     $0000
 FX_HSCROLL      equ     $F400
 FX_ESPELHO      equ     $0800           ; bit de espelho horizontal da célula
+FX_VAZIO        equ     $F420/32        ; célula do tile vazio das faixas pretas ($7A1)
 
         novo
 EspelhoFaixas:
@@ -1238,9 +1371,12 @@ EspelhoFaixas:
         lea     TabFixa(pc),a0
         move.b  (a0,d0.w),d0
         beq.w   .sai
-        cmpi.b  #1,d0
-        bne.s   .plano
-        bsr.w   EscondeFaixa            ; 1 = tela fora das fases; 2 = sala de 320 px (sprites ficam)
+        ext.w   d0
+        move.w  d0,-(sp)
+        cmpi.w  #2,d0
+        beq.s   .tipo
+        bsr.w   EscondeFaixa            ; 1/3 = tela fora das fases; 2 = sala de 320 px (sprites ficam)
+.tipo:  movea.w (sp)+,a0                ; a0 = tipo (3: faixas pretas, em vez do espelho)
 .plano: lea     ($C00004).l,a2
         lea     ($C00000).l,a3
         move.w  #FX_PLANO_A,d7
@@ -1253,7 +1389,17 @@ EspelhoFaixas:
 .a:     move.w  sr,-(sp)
         ori.w   #$0700,sr
         move.w  #$8F02,(a2)             ; autoincremento 2 (o jogo já usa; garante)
-        bsr.w   CmdLe
+        cmpa.w  #3,a0
+        bne.s   .le
+        move.l  #$74200003,(a2)         ; tipo 3: tile FX_VAZIO ($F420) zerado; o jogo pode ter deixado algo
+        moveq   #15,d1                  ; ali (e o tile 0 tem lixo nessas telas)
+.zt:    move.w  #0,(a3)
+        dbra    d1,.zt
+        move.w  #FX_HSCROLL,d0
+        btst    #0,(FX_VEZ).w
+        beq.s   .le
+        addq.w  #2,d0
+.le:    bsr.w   CmdLe
         move.l  d0,(a2)
         move.w  (a3),d0                 ; rolagem do plano na linha 0
         move.w  (sp)+,sr
@@ -1267,7 +1413,7 @@ EspelhoFaixas:
         ori.w   #$0700,sr
         move.w  d6,d5                   ; esquerda: colunas c0..c0+4 -> c0-5..c0-1
         lea     2(sp),a1
-        bsr.s   LeSeg
+        bsr.s   PegaSeg
         move.w  d6,d5
         subq.w  #5,d5
         andi.w  #63,d5
@@ -1276,7 +1422,7 @@ EspelhoFaixas:
         addi.w  #35,d5
         andi.w  #63,d5
         lea     2(sp),a1
-        bsr.s   LeSeg
+        bsr.s   PegaSeg
         move.w  d6,d5
         addi.w  #40,d5
         andi.w  #63,d5
@@ -1287,6 +1433,17 @@ EspelhoFaixas:
         lea     10(sp),sp
 .sai:   movem.l (sp)+,d0-d7/a0-a3
 .fora:  rts
+
+; Tipo 3 (FinalText e créditos): 5 células FX_VAZIO (o EscreveSeg troca o bit de espelho de volta), tile
+; todo de cor 0 nos dois planos: a faixa mostra a cor de fundo (CRAM 0 = preto nessas telas). O tile fica
+; em $F420, na tabela de rolagem H, que nessas telas (rolagem de tela inteira) só usa $F400-$F403.
+PegaSeg:
+        cmpa.w  #3,a0
+        bne.s   LeSeg
+        moveq   #4,d4
+.z:     move.w  #FX_VAZIO+FX_ESPELHO,(a1)+
+        dbra    d4,.z
+        rts
 
 ; Lê 5 células da linha d7, a partir da coluna d5 (dá a volta na 63), para (a1)+
 LeSeg:  moveq   #4,d4
@@ -1373,7 +1530,7 @@ TabFixa:
         dc.b    0,1,0,1,0,1,0,0,1,0,1,0,1,2,1,0,1,0,1,0   ; 0-19 (13 AvalonA2; 15 AvalonA3 não: 384 px, o Wide
                                                           ; mostra 32 px de fase de verdade e só 8 dando a volta)
         dc.b    1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0   ; 20-39
-        dc.b    1,0,1,0,1,1,1,1,1                         ; 40-48
+        dc.b    1,0,1,0,3,3,1,1,1                         ; 40-48 (44 FinalText e 45 créditos: faixas pretas)
 TabFixaFim:
         align   2
         fimnovo

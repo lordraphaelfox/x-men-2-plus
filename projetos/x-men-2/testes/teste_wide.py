@@ -11,9 +11,11 @@ Casos (um processo cada, em paralelo):
 - chefes (Magneto, Apocalypse, Tusk, Brood) em 1P e 2P no Wide; Magneto passa do estado que espera
   a câmera chegar em x $750 (no Wide a câmera para 40 px antes do fim).
 - câmera: look-ahead x vira para o lado em que anda, y desce na queda; em 2P os dois ficam na vista.
-- telas fixas (título, Cerebro, créditos, sala de 320 px AvalonA2), pela VRAM: nas faixas, as colunas
+- telas fixas (título, Cerebro, sala de 320 px AvalonA2), pela VRAM: nas faixas, as colunas
   do plano A e do B são o espelho (bit $800, ordem invertida) das 5 colunas da borda da imagem 4:3, e
   nenhum sprite cai só numa faixa (fora das salas de fase).
+- FinalText (44) e créditos (45): faixas só pretas na tela e vazias nos planos A e B, centro desenhado,
+  nenhum sprite só numa faixa (v0.19).
 - título: a animação troca a tela ~25 vezes por segundo como no original (a cada 4 quadros, com piscadas
   de 1/3); confere a taxa e o maior intervalo (framerate do título, a 100% e com MD_OC).
 Rodar: python teste_wide.py [ROM]. Sai 0 se passou.
@@ -46,7 +48,8 @@ SEM_TERRENO = {43}
 DMA_N, DMA_FILA = 0xFFFA4C, 0xFFFA5C   # g_DmaQueueCount, g_DmaQueue ($18 bytes por pedido, sem limite)
 WS_RAM = 0xFFFF00                     # RAM do mod: a fila não pode chegar aqui
 CHEFES = {17: "Magneto", 23: "Apocalypse", 33: "Tusk", 43: "Brood"}
-ESPELHO = {"titulo": None, "1": 1, "45": 45, "13": 13}   # telas fixas; 13 (AvalonA2) é sala de fase
+ESPELHO = {"titulo": None, "1": 1, "13": 13}   # telas fixas; 13 (AvalonA2) é sala de fase
+PRETAS = (44, 45)   # FinalText e créditos: faixas só pretas (v0.19; antes o espelho repetia o texto do fim)
 TITULO_TAXA, TITULO_INTERVALO = 22, 8     # original: 25,5 trocas/s, maior intervalo 5 quadros
 
 
@@ -274,6 +277,50 @@ def caso_espelho(nome, rom):
     return dict(amostras=amostras, ruins=ruins[:6], n_ruins=len(ruins), spr=spr, cenas=sorted(cenas), transit=transit)
 
 
+def pretas_erros(md):
+    """(pixels não pretos nas faixas, células das faixas (planos A e B) com tile não vazio, pixels não pretos no meio)."""
+    img = md.image()
+    w, h = img.size
+    px = img.load()
+    fora = sum(1 for y in range(h) for x in list(range(40)) + list(range(w - 40, w)) if px[x, y] != (0, 0, 0))
+    meio = sum(1 for y in range(0, h, 2) for x in range(40, w - 40, 2) if px[x, y] != (0, 0, 0))
+    vram, reg = vdp(md)
+    cel = 0
+    for plano, base in ((0, reg[2] << 10), (1, reg[4] << 13)):
+        hs = _w(vram, (reg[0xD] << 10) + 2 * plano)
+        c0 = ((-hs) & 511) >> 3
+        for r in range(32):
+            for i in range(5):
+                for c in (c0 - 1 - i, c0 + 40 + i):
+                    t = _w(vram, base + 2 * (r * 64 + (c & 63))) & 0x7FF
+                    cel += vram[t * 32:t * 32 + 32] != bytes(32)    # tile não vazio (cor 0 = fundo)
+    return fora, cel, meio
+
+
+def caso_pretas(nome, rom):
+    alvo = int(nome.split("_")[1])
+    md = xm2.abrir_wide(rom)
+    xm2.entrar(md)
+    md.w16(xm2.CENA, alvo - 1)
+    md.w8(xm2.CENA_FIXADA, 0)
+    md.w16(xm2.CENA_FIM, 1)
+    md.run_until(lambda m: m.r16(xm2.CENA) == alvo, 600)
+    md.run(90)
+    amostras, ruins, meio_min, spr = 0, [], None, 0
+    for k in range(40):
+        md.run(15)
+        if md.r16(xm2.CENA) != alvo:
+            break
+        fora, cel, meio = pretas_erros(md)
+        _, s = espelho_erros(md)
+        spr += s
+        meio_min = meio if meio_min is None else min(meio_min, meio)
+        if fora or cel:
+            ruins.append((md.frame, fora, cel))
+        amostras += 1
+    return dict(amostras=amostras, ruins=ruins[:6], n_ruins=len(ruins), meio=meio_min, spr=spr)
+
+
 def caso_titulo(rom):
     md = xm2.abrir_wide(rom)
     md.run_until(lambda m: m.r16(xm2.CENA) == xm2.CENA_LOGO, 3000)
@@ -296,6 +343,8 @@ def caso_titulo(rom):
 def caso(nome, rom):
     if nome.startswith("espelho_"):
         return caso_espelho(nome, rom)
+    if nome.startswith("pretas_"):
+        return caso_pretas(nome, rom)
     if nome == "titulo_fps":
         return caso_titulo(rom)
     if nome.startswith("det_"):
@@ -329,6 +378,12 @@ def avaliar(nome, r, falhas):
         return
     if nome == "det_wide":
         conf(r["M"] == 40 and r["wide"] == 1 and r["magico"] == 0x5741, f"núcleo Wide: margem {r['M']}")
+        return
+    if nome.startswith("pretas_"):
+        conf(r["amostras"] >= 20 and r["n_ruins"] == 0,
+             f"faixas só pretas (tela e planos A/B) em {r['amostras']} amostras; erradas: {r['n_ruins']} {r['ruins']}")
+        conf((r["meio"] or 0) > 500, f"centro desenhado: {r['meio']} pixels (amostra 1/4) no pior quadro")
+        conf(r["spr"] == 0, f"sprites só nas faixas: {r['spr']}")
         return
     if nome.startswith("espelho_"):
         conf(r["amostras"] >= 20 and r["n_ruins"] == 0,
@@ -378,7 +433,7 @@ def main():
     nomes += [f"fase_{c}_1" for c in xm2.FASES]
     nomes += [f"chefe_{c}_{n}" for c in CHEFES for n in (1, 2)]
     nomes += ["fase_2_2", "fase_9_2", "fase_27_2"]          # câmera 2P em fases abertas
-    nomes += [f"espelho_{a}" for a in ESPELHO] + ["titulo_fps"]
+    nomes += [f"espelho_{a}" for a in ESPELHO] + [f"pretas_{c}" for c in PRETAS] + ["titulo_fps"]
     so = os.environ.get("WIDE_CASOS")
     if so:
         nomes = [n for n in nomes if any(n.startswith(s) for s in so.split(","))]

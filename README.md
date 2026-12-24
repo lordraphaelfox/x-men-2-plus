@@ -2,7 +2,7 @@
 
 **English** | [Português](README.pt-BR.md)
 
-A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.17 beta.
+A mod for X-Men 2: Clone Wars on the Mega Drive / Genesis. You can switch X-Men in the middle of a stage, the picture is widescreen, the game saves, and the characters move faster. Version 0.19 beta.
 
 ![Cyclops' beam crossing the 400-pixel picture](imagens/tela-larga.png)
 
@@ -12,7 +12,7 @@ The file is 19 KB and holds only the changes. To play, you need your own X-Men 2
 
 This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelfox/urban-strike-plus), [Zero Tolerance Plus](https://github.com/lordraphaelfox/zero-tolerance-plus) and [The Immortal Plus](https://github.com/lordraphaelfox/the-immortal-plus).
 
-- [What's new in 0.17](#whats-new-in-017)
+- [What's new in 0.19](#whats-new-in-019)
 - [What the mod changes](#what-the-mod-changes)
 - [How to apply the mod](#how-to-apply-the-mod)
 - [How to play](#how-to-play)
@@ -22,9 +22,17 @@ This is my fourth mod, after [Urban Strike Plus](https://github.com/lordraphaelf
 - [Building the mod from source](#building-the-mod-from-source)
 - [Credits and license](#credits-and-license)
 
-## What's new in 0.17
+## What's new in 0.19
 
-If you have version 0.14, this is what changed since then.
+These are the changes since 0.17.
+
+- **You can hold the switch button early.** Hold it while you're blinking from a hit, attacking or in the air, and the faces open as soon as the switch is allowed. Letting go before that cancels it.
+- **The camera waits longer when you crouch.** It takes a full second to look down, up from half a second, and each attack restarts the count. Crouching to dodge a shot no longer makes the picture jump.
+- **Magneto aims with the camera.** Hold A or B and a direction, and the camera looks that way. When he flies up or down, it keeps looking there until he changes direction or lands.
+- **Hold down while falling** and the camera shows what's below, with any X-Man.
+- **Black side borders in the ending and the credits.** The widescreen edges used to repeat bits of the text, mirrored.
+
+And these came between 0.14 and 0.17.
 
 - **The last stage no longer freezes with two players.** In 0.14 the picture could stop for 8 seconds to a minute when you got there, depending on the CPU speed. It was the mod's fault.
 - **The X-Man who comes in no longer hides behind the scenery.** After a switch, a death or player 2 joining, the new one could walk behind walls and machines for the rest of the stage, in seven of them. The switch was dropping a flag the stage gives the player.
@@ -33,7 +41,7 @@ If you have version 0.14, this is what changed since then.
 - **Widescreen turns on every time.** With the core's Frameskip on auto, the game could start in 4:3 with garbage on the sides.
 - **Lighter on the emulator.** At 500% CPU speed, each frame takes 29 to 44% less time to emulate. I measured that on my PC.
 
-To update, apply the new `.bps` to the original ROM, not to the 0.14 one.
+To update, apply the new `.bps` to the original ROM, not to one that already has the mod.
 
 ## What the mod changes
 
@@ -50,7 +58,7 @@ To update, apply the new `.bps` to the original ROM, not to the 0.14 one.
 ### Picture and speed
 
 - **Widescreen.** 400 pixels on the Genesis Plus GX Wide core, with enemies, the HUD and the bosses adjusted to it. The same ROM runs in 4:3 on the regular core.
-- **A new camera.** It shows more of the side you're facing. Hold up or down to look that way, and it drops ahead of you in long falls.
+- **A new camera.** It shows more of the side you're facing. Hold up or down to look that way, on the ground or while falling, and it drops ahead of you in long falls.
 - **Two players at 60.** The original updates the game 30 times a second with two players. Here it's 60, at the same game speed. When the CPU can't keep up it goes back to 30 for a while.
 - **Broken sprites with overclock, fixed.** Above 300% CPU speed, the original could send a half-built sprite list to the screen.
 
@@ -91,7 +99,7 @@ You'll combine two files: your ROM and the `.bps` from this repository. The ROM 
 | MD5 | `b687660446f6e49dfd465cd0ef9f0bc3` |
 | SHA-1 | `61409e6cf6065ab67d8952b891d8edcf47777193` |
 
-The result has 2,162,688 bytes, CRC32 `FA542F26` and MD5 `04e1d978f89e8b29d2301272d2fbe335`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
+The result has 2,162,688 bytes, CRC32 `8C8BA9D1` and MD5 `fb536a526f01f74d15a384ebc452fbe0`. Please don't ask for the ROM in the Issues. It isn't here and it won't be.
 
 ### In your browser
 
@@ -130,7 +138,7 @@ At 100% the game runs, but it can slow down in the heavier stages. The original 
 | Hold A with Magneto | energy ball. Letting go blows it up |
 | START on controller 2 | player 2 joins |
 
-The switch only opens when you've been on the ground for half a second without walking, attacking or charging, and not while you're blinking from a hit. If you press too early, nothing happens. Right after a switch you can switch again, as long as you haven't done anything.
+The switch only opens when you've been on the ground for half a second without walking, attacking or charging, and not while you're blinking from a hit. If you hold the button too early, the faces open when the wait is over. Right after a switch you can switch again, as long as you haven't done anything.
 
 With two players, player 2's faces open at the bottom of the screen. Each X-Man can only be with one player.
 
@@ -138,7 +146,7 @@ With two players, player 2's faces open at the bottom of the screen. Each X-Man 
 
 ## What's missing and what can go wrong
 
-- I played up to version 0.14. What came after has only been through the automated tests so far. Two-player games need people playing them most of all.
+- What changed in 0.18 and 0.19 was checked with the automated tests. Two-player games need people playing them most of all.
 - In the escape from the Sentinel complex, if Nightcrawler teleports back past a barrier that has already closed, the other X-Men can't get through. The countdown runs out and the stage starts over.
 - In crowded scenes the wide picture shows more sprites, so some of them flicker.
 - The random pick in Siberia depends on the save. If your emulator doesn't keep the save file, you'll get the same X-Man every time you turn the game on.
@@ -158,7 +166,7 @@ Claude wrote the code, through Claude Code. I decided what the game should be, p
 |---|---|
 | Time up to version 0.14 | 2 days, December 14 and 15, 2026 |
 | Conversations with Claude up to 0.14 | 12, counting the one that published it |
-| Mod code | 5,756 lines of assembly, plus what the scripts generate |
+| Mod code | 5,933 lines of assembly, plus what the scripts generate |
 | Automated tests | 24 |
 
 ### 1. Someone had already mapped the game
